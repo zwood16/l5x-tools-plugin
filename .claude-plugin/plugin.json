@@ -1,0 +1,51 @@
+{
+  "name": "l5x-tools",
+  "version": "0.2.0",
+  "description": "Studio 5000 L5X tools: the L5X MCP server plus a ladder/structured-text viewer",
+  "author": {
+    "name": "Zac Wood",
+    "url": "https://github.com/zwood16"
+  },
+  "repository": "https://github.com/zwood16/l5x-tools-plugin",
+  "license": "MIT",
+  "keywords": [
+    "studio5000",
+    "l5x",
+    "logix",
+    "plc",
+    "ladder-logic",
+    "rockwell",
+    "allen-bradley"
+  ],
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "read_only": {
+      "type": "boolean",
+      "title": "Read-only L5X server",
+      "description": "Expose only the L5X read tools (no edits or component-file writes)",
+      "default": false
+    },
+    "l5xServer": {
+      "type": "string",
+      "title": "Separately registered L5X server name (optional)",
+      "description": "Only needed when you registered the L5X MCP server yourself under another name (claude mcp list). The bundled server is always recognised.",
+      "default": "l5x"
+    }
+  },
+  "mcpServers": {
+    "l5x": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "https://github.com/zwood16/l5x-mcp/releases/download/v0.2.0/l5x_mcp-0.2.0-py3-none-any.whl",
+        "--with",
+        "https://github.com/zwood16/py_l5x/releases/download/v0.4.0/py_l5x-0.4.0-py3-none-any.whl",
+        "l5x-mcp"
+      ],
+      "env": {
+        "L5X_MCP_ROOT": "${CLAUDE_PROJECT_DIR}",
+        "L5X_MCP_READ_ONLY": "${user_config.read_only}"
+      }
+    }
+  }
+}
