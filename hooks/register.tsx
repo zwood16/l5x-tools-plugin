@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
-import type { ElementConstructor, Register, RenderElement, RenderSurface, TextProps } from 'claude-code'
+import type { CodeProps, ElementConstructor, Register, RenderElement, RenderSurface, TextProps } from 'claude-code'
 
-import { renderRung } from '../src/rll/layout'
+import { linesToText, renderRung } from '../src/rll/layout'
 import type { Line, Style } from '../src/rll/layout'
 import { highlightLines } from '../src/st/highlight'
 import type { StKind } from '../src/st/highlight'
@@ -13,6 +13,15 @@ function isOurTool(tool: string): boolean {
 }
 
 const PANE = 'ladder'
+// VS Code reports widths in cells of its proportional body font, about 1.3x wider than the Code block's monospace
+// cells (measured: a pane reporting 64 columns fits ~84 code characters). Keep 2 cells of slack.
+const VSCODE_CELL_SCALE = 1.3
+function vscodePaneColumns(reported: number): number {
+  return Math.floor(reported * VSCODE_CELL_SCALE) - 2
+}
+// VS Code reports the transcript width once (it does not follow the chat panel), so the inline width is a setting;
+// 0 uses the reported width.
+let vscodeInlineColumns = 0
 const MAX_CALLS = 30
 // A tree draws at most 100,000 characters; stop well short of that.
 const CHAR_BUDGET = 60000
@@ -76,6 +85,34 @@ function rllLine(Text: Ctor, line: Line, mono: TextProps) {
       ))}
     </Text>
   )
+}
+
+// vscode paints mono Text in a proportional font, so a rung draws as one Code (monospace) between its leading comment
+// lines and trailing error lines, which stay Text.
+function rungBlockVscode(Text: Ctor, Code: ElementConstructor<CodeProps>, lines: Line[]): RenderElement[] {
+  const only = (l: Line, style: Style) => {
+    const real = l.filter(s => s.text.trim() !== '')
+    return real.length > 0 && real.every(s => s.style === style)
+  }
+  let start = 0
+  while (start < lines.length && only(lines[start] as Line, 'comment')) start++
+  let end = lines.length
+  while (end > start && only(lines[end - 1] as Line, 'error')) end--
+  const plain = (l: Line) => l.map(s => s.text).join('')
+  const out: RenderElement[] = []
+  lines.slice(0, start).forEach(l => out.push(<Text {...RLL_STYLE.comment}>{plain(l).trimStart()}</Text>))
+  const middle = lines.slice(start, end)
+  if (middle.length > 0) out.push(<Code source={linesToText(middle)} />)
+  lines.slice(end).forEach(l => out.push(<Text {...RLL_STYLE.error}>{plain(l).trimStart()}</Text>))
+  return out
+}
+
+// One Code for ST lines; startLine only when the line numbers run on without a gap.
+function stCodeVscode(Code: ElementConstructor<CodeProps>, lines: { number: number; text: string }[]): RenderElement {
+  const first = lines[0]
+  const contiguous = first !== undefined && lines.every((l, i) => l.number === first.number + i)
+  const source = lines.map(l => l.text).join('\n')
+  return contiguous ? <Code source={source} startLine={first.number} /> : <Code source={source} />
 }
 
 function textOf(r: { text?: string; result?: unknown }): string | undefined {
@@ -172,9 +209,10 @@ async function enrich($: any, v: LadderView, id: string | undefined, names: L5xN
 async function drawCallBlock($: any, e: any, entry: { id: string; view: LadderView }, budget: { used: number }): Promise<RenderElement> {
     const v = entry.view as LadderView
     const dens = (await read($, density)) as LadderDensity
-    const { Box, Text, Button } = $.ui.resolve(e) as ReturnType<typeof $.ui.resolve>
+    const { Box, Text, Button, Code } = $.ui.resolve(e) as ReturnType<typeof $.ui.resolve>
+    const isVscode = e.surface === 'vscode'
     const mono: TextProps = e.surface === 'terminal' ? {} : { mono: true }
-    const width = Math.max(40, (e.viewport?.columns ?? 100) - 4)
+    const width = isVscode && vscodeInlineColumns > 0 ? vscodeInlineColumns : Math.max(40, (e.viewport?.columns ?? 100) - 4)
     const id = entry.id
     const copy = async (press: { surface: RenderSurface }, text: string, what: string) => {
       const r = await $.ui.copy({ text, surface: press.surface })
@@ -196,7 +234,7 @@ async function drawCallBlock($: any, e: any, entry: { id: string; view: LadderVi
         const label = rung.number !== undefined ? `Copy rung ${rung.number}` : 'Copy rung'
         body.push(
           <Box flexDirection="column" key={`rung-${id}-${i}`}>
-            {lines.map(l => rllLine(Text, l, mono))}
+            {isVscode ? rungBlockVscode(Text, Code, lines) : lines.map(l => rllLine(Text, l, mono))}
             <Button key={`copy-${id}-${i}`} plain dimColor label={label} onPress={(p: { surface: RenderSurface }) => void copy(p, rung.text, `Rung ${rung.number ?? i}`)} />
             <Text> </Text>
           </Box>,
@@ -207,12 +245,17 @@ async function drawCallBlock($: any, e: any, entry: { id: string; view: LadderVi
       const toks = highlightLines(v.lines.map(l => l.text))
       const gutter = String(Math.max(...v.lines.map(l => l.number))).length
       const rows: RenderElement[] = []
+      const shown: { number: number; text: string }[] = []
       v.lines.forEach((l, i) => {
         if (budget.used >= CHAR_BUDGET) {
           more++
           return
         }
         budget.used += l.text.length + gutter + 2
+        if (isVscode) {
+          shown.push(l)
+          return
+        }
         rows.push(
           <Text wrap="truncate-end" key={`st-${id}-${i}`} {...mono}>
             <Text dimColor {...mono}>{String(l.number).padStart(gutter)} </Text>
@@ -222,7 +265,7 @@ async function drawCallBlock($: any, e: any, entry: { id: string; view: LadderVi
           </Text>,
         )
       })
-      body.push(<Box flexDirection="column" key={`st-${id}`}>{rows}</Box>)
+      body.push(<Box flexDirection="column" key={`st-${id}`}>{isVscode ? (shown.length > 0 ? stCodeVscode(Code, shown) : null) : rows}</Box>)
     }
 
     return (
@@ -241,6 +284,8 @@ async function drawCallBlock($: any, e: any, entry: { id: string; view: LadderVi
 }
 
 export const register: Register = (on, options) => {
+  const inl = Number(options.vscode_inline_columns)
+  vscodeInlineColumns = Number.isFinite(inl) && inl >= 40 ? Math.floor(inl) : 0
   const server = typeof options.l5xServer === 'string' && options.l5xServer !== '' ? options.l5xServer : 'l5x'
   l5x.user = l5xNames(server)
 
@@ -362,7 +407,8 @@ export const register: Register = (on, options) => {
 
   // One compact line in place of the engine's row, which prints every argument.
   on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
-    if (e.props.tool !== TOOL_SHOW || e.props.isExpanded === true) return next(e)
+    // VS Code drops the ToolResult block under a row a hook replaced, so keep the engine's row there.
+    if (e.props.tool !== TOOL_SHOW || e.props.isExpanded === true || e.surface === 'vscode') return next(e)
     const { Box, Text } = $.ui.resolve(e)
     const input = (e.props.input ?? {}) as { title?: unknown; rungs?: unknown; st?: unknown; path?: unknown }
     const title = typeof input.title === 'string' && input.title !== '' ? input.title : 'untitled'
@@ -411,7 +457,8 @@ export const register: Register = (on, options) => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text, Button } = $.ui.resolve(e)
+    const { Box, Text, Button, Code } = $.ui.resolve(e)
+    const isVscode = e.surface === 'vscode'
     const v = (await read($, view)) as LadderView | null
     const cur = (await read($, page)) as number
     const dens = (await read($, density)) as LadderDensity
@@ -424,7 +471,8 @@ export const register: Register = (on, options) => {
     }
 
     const mono: TextProps = e.surface === 'terminal' ? {} : { mono: true }
-    const cols = Math.max(20, (e.props as { bodyColumns?: number }).bodyColumns ?? 80)
+    const reported = (e.props as { bodyColumns?: number }).bodyColumns ?? 80
+    const cols = Math.max(20, isVscode ? vscodePaneColumns(reported) : reported)
     const rows = e.viewport?.rows ?? 30
     const budget = Math.max(6, rows - 6)
     const copy = async (press: { surface: RenderSurface }, text: string, what: string) => {
@@ -447,7 +495,7 @@ export const register: Register = (on, options) => {
         const label = rung.number !== undefined ? `Copy rung ${rung.number}` : `Copy rung`
         return (
           <Box flexDirection="column" key={`rung-${i}`}>
-            {(rendered[i] ?? []).map(l => rllLine(Text, l, mono))}
+            {isVscode ? rungBlockVscode(Text, Code, rendered[i] ?? []) : (rendered[i] ?? []).map(l => rllLine(Text, l, mono))}
             <Button key={`copy-${rung.number ?? i}`} plain dimColor label={label} onPress={(p: { surface: RenderSurface }) => void copy(p, rung.text, `Rung ${rung.number ?? i}`)} />
             <Text> </Text>
           </Box>
@@ -459,17 +507,22 @@ export const register: Register = (on, options) => {
       pages = paginate(v.lines.map(() => 1), Math.max(5, rows - 4))
       pageNo = Math.min(Math.max(cur, 0), Math.max(pages.length - 1, 0))
       allText = v.lines.map(l => l.text).join('\n')
-      body = (pages[pageNo] ?? []).map(i => {
-        const l = v.lines[i] as { number: number; text: string }
-        return (
-          <Text wrap="truncate-end" key={`st-${i}`}>
-            <Text dimColor>{String(l.number).padStart(gutter)} </Text>
-            {(toks[i] ?? []).map(t => (
-              <Text {...ST_STYLE[t.kind]}>{t.text}</Text>
-            ))}
-          </Text>
-        )
-      })
+      if (isVscode) {
+        const shown = (pages[pageNo] ?? []).map(i => v.lines[i] as { number: number; text: string })
+        body = shown.length > 0 ? [stCodeVscode(Code, shown)] : []
+      } else {
+        body = (pages[pageNo] ?? []).map(i => {
+          const l = v.lines[i] as { number: number; text: string }
+          return (
+            <Text wrap="truncate-end" key={`st-${i}`} {...mono}>
+              <Text dimColor {...mono}>{String(l.number).padStart(gutter)} </Text>
+              {(toks[i] ?? []).map(t => (
+                <Text {...ST_STYLE[t.kind]} {...mono}>{t.text}</Text>
+              ))}
+            </Text>
+          )
+        })
+      }
     }
 
     const last = Math.max(pages.length - 1, 0)

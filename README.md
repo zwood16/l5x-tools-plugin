@@ -25,6 +25,8 @@ Set these in the plugin's configuration menu (`/config`, or `/plugin` and choose
 - `read_only` (default off): expose only the L5X read tools, with no edits and no component-file writes.
 - `l5xServer` (default `l5x`): only needed if you registered an L5X MCP server yourself (see `claude mcp list`) under another name. The bundled server is always recognised. The viewer also accepts tools from a server with this name; characters other than letters, digits, `_` and `-` are replaced by `_`, as Claude Code does for MCP tool names.
 
+- `vscode_inline_columns` (default `0`): the width, in code-font columns, of rungs drawn inline in the VS Code extension. VS Code reports the chat width only once, so inline rungs may not fill a wide chat panel; set this (40 or more, for example 140) to use the room. `0` uses the reported width. The `/ladder` pane follows its own width and needs no setting.
+
 If you have your own `l5x` server registered as well, both may run. The viewer accepts either, and looks up AOIs through the same server the routine came from.
 
 ## The viewer
@@ -37,6 +39,7 @@ If you have your own `l5x` server registered as well, both may run. The viewer a
 - **`/ladder`:** opens a side pane with the most recent routine or proposed rungs, paged for long routines.
 - **`show_ladder`:** a tool Claude can call to show rungs it proposes (or structured text) before writing them. It reports rung text that does not parse back to Claude. An optional `path` lets it check unknown instructions against the project's AOIs.
 - Structured text is shown with syntax colouring.
+- **VS Code extension:** VS Code does not draw a monospace font for styled text, so there each rung's diagram is drawn in a code block (comments stay green above it, errors red below), and structured text is a plain code block. Operand colouring inside the diagram is not shown there.
 
 Operand labels and pins were checked against the Studio 5000 v38 help. The placement of outputs at the right rail is a best guess for the less common instructions.
 

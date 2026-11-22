@@ -30,6 +30,12 @@
       "title": "Separately registered L5X server name (optional)",
       "description": "Only needed when you registered the L5X MCP server yourself under another name (claude mcp list). The bundled server is always recognised.",
       "default": "l5x"
+    },
+    "vscode_inline_columns": {
+      "type": "number",
+      "title": "VS Code inline ladder width (columns)",
+      "description": "VS Code reports the chat width only once, so inline rungs may not use the full panel. Set a width in code-font columns (40 or more, e.g. 140 for a wide chat panel). 0 uses the reported width.",
+      "default": 0
     }
   },
   "mcpServers": {
