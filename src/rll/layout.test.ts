@@ -248,3 +248,16 @@ test('compact mode abbreviates the new labels', () => {
   const t = renderRungText({ text: 'SQO(arr,mask,dst,ctl,8,pos);' }, { width: 120, density: 'compact' })
   expect(t.includes('Ctl') && t.includes('Pos')).toBe(true)
 })
+
+test('type_desc is the last description fallback', () => {
+  const t = renderRungText({ text: 'XIC(a);' }, { width: 80, operands: { a: { type_desc: 'Motor Starter Type' } } })
+  expect(t.includes('Motor Starter Type')).toBe(true)
+})
+
+test('timer ? Preset/Accum show snapshot values when present', () => {
+  const ops = { 'T1.PRE': { value: 5000 }, 'T1.ACC': { value: 0 } }
+  const t = renderRungText({ text: 'TON(T1,?,?);' }, { width: 120, operands: ops })
+  expect(t.includes('5000') && t.includes('0') && !t.includes('??')).toBe(true)
+  const none = renderRungText({ text: 'TON(T1,?,?);' }, { width: 120 })
+  expect(none.includes('??')).toBe(true)
+})

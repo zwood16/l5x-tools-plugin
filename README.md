@@ -32,7 +32,8 @@ If you have your own `l5x` server registered as well, both may run. The viewer a
 ## The viewer
 
 - **Inline rendering:** when Claude reads a routine with `get_routine_logic`, or draws rungs with `show_ladder`, the rungs are drawn in the transcript at the full width of the window: description text over contacts and coils, instruction boxes with operand rows, branches, and right-justified outputs. Rungs that are too wide wrap with a dashed connector. Press ctrl+o to see the raw tool output instead.
-- **Add-On Instructions:** AOIs are drawn with their real parameters, using `list_aois` and `get_aoi`.
+- **Add-On Instructions:** AOIs are drawn with their real parameters, using `list_aois` and `get_aoi`. Source-protected AOIs are drawn with their parameters; source-protected routines can't be shown (their logic is encoded).
+- **Descriptions and values:** descriptions fall back to the data type's description when the tag has none. Timer/counter `?` Preset/Accum show their values when Claude reads the routine with `include_values` (offline snapshot values from the export, not live).
 - **Errors:** a rung that does not parse, or that uses an instruction the project does not know, is drawn in red with a `✗` and the reason under it.
 - **Copy:** every rung has a `Copy rung N` button, and the header has `Copy all`. They copy the rung text in L5X neutral form.
 - **Compact:** the `Compact` / `Normal` button in the header switches to a narrower layout (short operand labels, shorter descriptions). The choice is remembered.

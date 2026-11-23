@@ -13,7 +13,7 @@ export type LadderAoiDefs = Record<
   }
 >
 export type LadderDensity = 'normal' | 'compact'
-export type LadderOperands = Record<string, { desc?: string; tag_desc?: string }>
+export type LadderOperands = Record<string, { desc?: string; tag_desc?: string; type_desc?: string; value?: string | number | boolean }>
 
 export type LadderView =
   | {

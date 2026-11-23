@@ -23,7 +23,7 @@ export type AoiDef = { params: AoiParam[] }
 export type Density = 'normal' | 'compact'
 export type RenderOpts = {
   width: number
-  operands?: Record<string, { desc?: string; tag_desc?: string }>
+  operands?: Record<string, { desc?: string; tag_desc?: string; type_desc?: string; value?: string | number | boolean }>
   /** Add-On Instruction definitions by name, as the L5X MCP's get_aoi gives them. */
   aoiDefs?: Record<string, AoiDef>
   /** Names of the AOIs in the project; a mnemonic in neither the catalog nor this list is an error. */
@@ -153,7 +153,7 @@ function wrapWords(text: string, width: number, maxLines: number): string[] {
 function descOf(ctx: Ctx, operand: string | undefined): string {
   if (operand === undefined) return ''
   const o = ctx.operands?.[operand]
-  return (o?.desc ?? o?.tag_desc ?? '').trim()
+  return (o?.desc ?? o?.tag_desc ?? o?.type_desc ?? '').trim()
 }
 
 const centerX = (x: number, w: number, len: number) => x + Math.floor((w - len) / 2)
@@ -204,6 +204,15 @@ type BlockRow = { name: string; value: string; raw: boolean }
 
 const AOI_SKIP = new Set(['EnableIn', 'EnableOut'])
 
+const PRESET_ACC = new Set(['TON', 'TOF', 'RTO', 'CTU', 'CTD'])
+
+/** Snapshot value for a timer/counter `?` Preset (index 1) or Accum (index 2), from the `<tag>.PRE`/`.ACC` operand entries. */
+function placeholderValue(i: Instr, ctx: Ctx, k: number): string | undefined {
+  if ((k !== 1 && k !== 2) || i.operands[k] !== '?' || !PRESET_ACC.has(i.mnemonic.toUpperCase())) return undefined
+  const v = ctx.operands?.[`${i.operands[0]}.${k === 1 ? 'PRE' : 'ACC'}`]?.value
+  return typeof v === 'number' || (typeof v === 'string' && v !== '') ? String(v) : undefined
+}
+
 function blockSpec(i: Instr, ctx: Ctx): { rows: BlockRow[]; pins: string[] } {
   const ops = i.operands
   const compact = ctx.density === 'compact'
@@ -225,7 +234,7 @@ function blockSpec(i: Instr, ctx: Ctx): { rows: BlockRow[]; pins: string[] } {
     return {
       rows: ops.map((o, k) => {
         const n = names[k] as string
-        return { name: compact ? compactName(n) : n, value: show(o), raw: false }
+        return { name: compact ? compactName(n) : n, value: placeholderValue(i, ctx, k) ?? show(o), raw: false }
       }),
       pins: lookup(i.mnemonic).pins ?? [],
     }

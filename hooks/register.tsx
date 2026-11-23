@@ -327,8 +327,17 @@ export const register: Register = (on, options) => {
           },
           operands: {
             type: 'object',
-            description: 'Map of operand (tag name) to { desc } shown above contacts and coils',
-            additionalProperties: { type: 'object', properties: { desc: { type: 'string' } } },
+            description:
+              'Map of operand (tag name) to { desc } shown above contacts and coils. Accepts the operands map from get_routine_logic as-is; <timer>.PRE / .ACC entries with a value fill ? Preset/Accum (get_routine_logic with include_values=true provides them).',
+            additionalProperties: {
+              type: 'object',
+              properties: {
+                desc: { type: 'string' },
+                tag_desc: { type: 'string' },
+                type_desc: { type: 'string' },
+                value: {},
+              },
+            },
           },
         },
       },
