@@ -8,13 +8,15 @@ Studio 5000 L5X tools for Claude Code:
 ## Related tools
 
 - [l5x-mcp](https://github.com/zwood16/l5x-mcp): the MCP server this plugin bundles.
+    - [py_l5x](https://github.com/zwood16/py_l5x): the L5X parser used by the L5X MCP server.
+- [studio5000-docs-mcp](https://github.com/zwood16/studio5000-docs-mcp): An MCP server for reading the Studio 5000 documentation
 
 ## Requirements
 
 - Claude Code with plugin hooks modules. The mod API this plugin uses is early access and may change.
 - `uv` installed and on `PATH`. The bundled server is started with `uvx`, which downloads the server and its dependencies on first use.
-  - Windows: `winget install --id=astral-sh.uv -e`, or `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
-  - Linux and macOS: `curl -LsSf https://astral.sh/uv/install.sh | sh`
+    - Windows: `winget install --id=astral-sh.uv -e`, or `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
+    - Linux and macOS: `curl -LsSf https://astral.sh/uv/install.sh | sh`
 
 The server reads `.L5X` files under the project folder Claude Code is started in. `.ACD` files cannot be read: export them to `.L5X` from Studio 5000 first (File > Save As, type L5X).
 
