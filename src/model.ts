@@ -77,7 +77,11 @@ export function proposeView(input: unknown): ProposeResult {
   if (!isObj(input)) return { ok: false, message: 'show_ladder: input must be an object.' }
   const hasRungs = Array.isArray(input.rungs) && input.rungs.length > 0
   const hasSt = typeof input.st === 'string' && input.st !== ''
-  if (hasRungs === hasSt) return { ok: false, message: 'show_ladder: give exactly one of "rungs" or "st".' }
+  const hasRoutine = typeof input.routine === 'string' && input.routine !== ''
+  if (Number(hasRungs) + Number(hasSt) + Number(hasRoutine) !== 1) {
+    return { ok: false, message: 'show_ladder: give exactly one of "rungs", "st" or "routine".' }
+  }
+  if (hasRoutine) return { ok: false, message: 'show_ladder: "routine" is resolved by the plugin, not by proposeView.' }
   const title = typeof input.title === 'string' && input.title !== '' ? input.title : 'Proposed'
 
   if (hasSt) {

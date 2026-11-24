@@ -28,19 +28,20 @@ Set these in the plugin's configuration menu (`/config`, or `/plugin` and choose
 - `l5xServer` (default `l5x`): only needed if you registered an L5X MCP server yourself (see `claude mcp list`) under another name. The bundled server is always recognised. The viewer also accepts tools from a server with this name; characters other than letters, digits, `_` and `-` are replaced by `_`, as Claude Code does for MCP tool names.
 
 - `vscode_inline_columns` (default `0`): the width, in code-font columns, of rungs drawn inline in the VS Code extension. VS Code reports the chat width only once, so inline rungs may not fill a wide chat panel; set this (40 or more, for example 140) to use the room. `0` uses the reported width. The `/ladder` pane follows its own width and needs no setting.
+- `inline_routine_reads` (default off): also draw every `get_routine_logic` call inline in the conversation. Off, only `show_ladder` draws inline; routine reads still update the `/ladder` pane.
 
 If you have your own `l5x` server registered as well, both may run. The viewer accepts either, and looks up AOIs through the same server the routine came from.
 
 ## The viewer
 
-- **Inline rendering:** when Claude reads a routine with `get_routine_logic`, or draws rungs with `show_ladder`, the rungs are drawn in the transcript at the full width of the window: description text over contacts and coils, instruction boxes with operand rows, branches, and right-justified outputs. Rungs that are too wide wrap with a dashed connector. Press ctrl+o to see the raw tool output instead.
+- **Inline rendering:** when Claude draws rungs with `show_ladder` (or, with `inline_routine_reads` on, reads a routine with `get_routine_logic`), the rungs are drawn in the transcript at the full width of the window: description text over contacts and coils, instruction boxes with operand rows, branches, and right-justified outputs. Rungs that are too wide wrap with a dashed connector. Press ctrl+o to see the raw tool output instead.
 - **Add-On Instructions:** AOIs are drawn with their real parameters, using `list_aois` and `get_aoi`. Source-protected AOIs are drawn with their parameters; source-protected routines can't be shown (their logic is encoded).
 - **Descriptions and values:** descriptions fall back to the data type's description when the tag has none. Timer/counter `?` Preset/Accum show their values when Claude reads the routine with `include_values` (offline snapshot values from the export, not live).
 - **Errors:** a rung that does not parse, or that uses an instruction the project does not know, is drawn in red with a `✗` and the reason under it.
 - **Copy:** every rung has a `Copy rung N` button, and the header has `Copy all`. They copy the rung text in L5X neutral form.
 - **Compact:** the `Compact` / `Normal` button in the header switches to a narrower layout (short operand labels, shorter descriptions). The choice is remembered.
-- **`/ladder`:** opens a side pane with the most recent routine or proposed rungs, paged for long routines.
-- **`show_ladder`:** a tool Claude can call to show rungs it proposes (or structured text) before writing them. It reports rung text that does not parse back to Claude. An optional `path` lets it check unknown instructions against the project's AOIs.
+- **`/ladder`:** opens a side pane with the most recent routine read or proposed rungs, paged for long routines.
+- **`show_ladder`:** a tool Claude can call to show rungs it proposes (or structured text) before writing them. It reports rung text that does not parse back to Claude. An optional `path` lets it check unknown instructions against the project's AOIs. To show existing logic, Claude passes `routine` (with `program` or `aoi`, and optionally `start_rung`, `end_rung` and `path`) instead of rungs; the plugin reads the routine itself and draws it.
 - Structured text is shown with syntax colouring.
 - **VS Code extension:** VS Code does not draw a monospace font for styled text, so there each rung's diagram is drawn in a code block (comments stay green above it, errors red below), and structured text is a plain code block. Operand colouring inside the diagram is not shown there.
 

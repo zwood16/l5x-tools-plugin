@@ -36,6 +36,12 @@
       "title": "VS Code inline ladder width (columns)",
       "description": "VS Code reports the chat width only once, so inline rungs may not use the full panel. Set a width in code-font columns (40 or more, e.g. 140 for a wide chat panel). 0 uses the reported width.",
       "default": 0
+    },
+    "inline_routine_reads": {
+      "type": "boolean",
+      "title": "Draw every routine read inline",
+      "description": "Also draw the logic of every get_routine_logic call inline in the conversation. Off: only show_ladder draws inline; routine reads still update the /ladder pane.",
+      "default": false
     }
   },
   "mcpServers": {

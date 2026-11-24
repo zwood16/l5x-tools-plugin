@@ -8,8 +8,11 @@ import type { StKind } from '../src/st/highlight'
 import { unknownWarning, aoiDefFrom, aoiNamesFrom, nonCatalogMnemonics, parseJsonText, proposeView, viewFromRoutineLogic } from '../src/model'
 import type { LadderAoiDefs, LadderDensity, LadderView } from '../types'
 
-function isOurTool(tool: string): boolean {
-  return tool === l5x.bundled.routine || tool === l5x.user.routine || tool === TOOL_SHOW
+// show_ladder always draws inline; routine reads only when the inline_routine_reads option is on.
+let inlineRoutineReads = false
+function drawsInline(tool: string): boolean {
+  if (tool === TOOL_SHOW) return true
+  return inlineRoutineReads && (tool === l5x.bundled.routine || tool === l5x.user.routine)
 }
 
 const PANE = 'ladder'
@@ -283,9 +286,43 @@ async function drawCallBlock($: any, e: any, entry: { id: string; view: LadderVi
     )
 }
 
+// show_ladder with routine: read the routine here and draw it, so the model need not copy the rungs.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function showRoutine($: any, e: any, inp: Record<string, unknown>) {
+  let fam = l5x.user
+  try {
+    const tools = await $.tool.list()
+    if (tools.some((t: { name: string }) => t.name === l5x.bundled.routine)) fam = l5x.bundled
+  } catch (_err) {
+    // keep the user-named server
+  }
+  const args: Record<string, unknown> = { tool: fam.routine, include_values: true }
+  for (const k of ['routine', 'program', 'aoi', 'start_rung', 'end_rung', 'path']) {
+    if (inp[k] !== undefined) args[k] = inp[k]
+  }
+  const r = await $.tool.call(args)
+  if (r.deny !== undefined) return { deny: typeof r.deny === 'string' ? r.deny : (textOf(r) ?? 'get_routine_logic was denied.') }
+  const text = textOf(r) ?? ''
+  if (r.isError === true) return { deny: text || 'get_routine_logic failed.' }
+  const data = parseJsonText(text) as { truncated?: unknown; next_start_rung?: unknown } | undefined
+  const v = viewFromRoutineLogic(data)
+  if (!v) return { deny: `show_ladder: get_routine_logic returned no rungs or lines for routine "${String(inp.routine)}".` }
+  await setView($, v, e.tool_use_id)
+  await enrich($, v, e.tool_use_id, fam)
+  const count = v.kind === 'rll' ? v.rungs.length : v.lines.length
+  const unit = v.kind === 'rll' ? 'rung' : 'line'
+  let msg = `Drew ${count} ${unit}${count === 1 ? '' : 's'} of ${v.title} inline in the transcript (also in the /ladder pane).`
+  const next = data && typeof data.next_start_rung === 'number' ? data.next_start_rung : undefined
+  if (next !== undefined || data?.truncated === true) {
+    msg += ` Truncated${v.note ? `: ${v.note} shown` : ''}${next !== undefined ? `; call show_ladder again with start_rung=${next} to continue` : ''}.`
+  }
+  return { result: msg }
+}
+
 export const register: Register = (on, options) => {
   const inl = Number(options.vscode_inline_columns)
   vscodeInlineColumns = Number.isFinite(inl) && inl >= 40 ? Math.floor(inl) : 0
+  inlineRoutineReads = options.inline_routine_reads === true || options.inline_routine_reads === 'true'
   const server = typeof options.l5xServer === 'string' && options.l5xServer !== '' ? options.l5xServer : 'l5x'
   l5x.user = l5xNames(server)
 
@@ -294,9 +331,14 @@ export const register: Register = (on, options) => {
     await $.tool.register({
       name: 'show_ladder',
       description:
-        'Show Studio 5000 ladder rungs (L5X neutral rung text) or structured text to the user in the Ladder pane, ' +
-        'drawn like Studio 5000. Use it to preview rungs you propose before writing them, or to show existing logic. ' +
-        'The user can copy rungs from the pane. Give exactly one of rungs or st. ' +
+        'Draw Studio 5000 ladder rungs or structured text for the user, inline in the conversation and in the Ladder pane. ' +
+        (inlineRoutineReads
+          ? 'get_routine_logic results are also drawn for the user, so do not call show_ladder just to repeat one. '
+          : 'get_routine_logic results are NOT shown to the user: the user only sees logic that show_ladder draws. ') +
+        'Call show_ladder when the user asks to see or show logic, or to preview rungs or ST you generated or propose to write. ' +
+        'To show existing logic, pass routine (plus program or aoi, optional start_rung / end_rung, and path) instead of copying rungs; ' +
+        'the plugin reads the routine itself. Do not call it while just investigating. ' +
+        'Give exactly one of rungs, st or routine. ' +
         'Optional path (the L5X project file) lets the viewer check unknown instructions against the project\'s AOIs; ' +
         'instructions that are not built-in and have no entry in aoiDefs are reported back to you.',
       isDeferred: false,
@@ -304,7 +346,12 @@ export const register: Register = (on, options) => {
         type: 'object',
         properties: {
           path: { type: 'string', description: 'L5X project file, used to look up the project\'s AOI names' },
-          title: { type: 'string', description: 'Pane title, e.g. "FanucRobot / Logic"' },
+          title: { type: 'string', description: 'Pane title, e.g. "FanucRobot / Logic" (not used with routine)' },
+          routine: { type: 'string', description: 'Name of an existing routine to read and draw, instead of rungs or st' },
+          program: { type: 'string', description: 'Program that holds the routine (with routine)' },
+          aoi: { type: 'string', description: 'Add-On Instruction that holds the routine (with routine, instead of program)' },
+          start_rung: { type: 'integer', description: 'First rung (or ST line) number to draw, 0-based (with routine)' },
+          end_rung: { type: 'integer', description: 'Last rung (or ST line) number to draw, 0-based inclusive (with routine)' },
           rungs: {
             type: 'array',
             description: 'Ladder rungs in L5X neutral text, e.g. XIC(a)[XIO(b) ,XIC(c) ]OTE(d);',
@@ -390,6 +437,10 @@ export const register: Register = (on, options) => {
   })
 
   on('tool.run', { tool: TOOL_SHOW }, async ($, e) => {
+    const inp = e as unknown as Record<string, unknown>
+    if (typeof inp.routine === 'string' && inp.routine !== '' && inp.rungs === undefined && inp.st === undefined) {
+      return showRoutine($, e, inp)
+    }
     const res = proposeView(e)
     if (!res.ok) return { deny: res.message }
     let v = res.view
@@ -419,10 +470,21 @@ export const register: Register = (on, options) => {
     // VS Code drops the ToolResult block under a row a hook replaced, so keep the engine's row there.
     if (e.props.tool !== TOOL_SHOW || e.props.isExpanded === true || e.surface === 'vscode') return next(e)
     const { Box, Text } = $.ui.resolve(e)
-    const input = (e.props.input ?? {}) as { title?: unknown; rungs?: unknown; st?: unknown; path?: unknown }
-    const title = typeof input.title === 'string' && input.title !== '' ? input.title : 'untitled'
+    const input = (e.props.input ?? {}) as {
+      title?: unknown; rungs?: unknown; st?: unknown; path?: unknown
+      routine?: unknown; program?: unknown; aoi?: unknown; start_rung?: unknown; end_rung?: unknown
+    }
+    const str = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefined)
+    const routine = str(input.routine)
+    const title = routine !== undefined
+      ? [str(input.program) ?? str(input.aoi), routine].filter(x => x).join(' / ')
+      : typeof input.title === 'string' && input.title !== '' ? input.title : 'untitled'
     let what = ''
-    if (Array.isArray(input.rungs)) what = `${input.rungs.length} rung${input.rungs.length === 1 ? '' : 's'}`
+    if (routine !== undefined) {
+      const a = typeof input.start_rung === 'number' ? input.start_rung : undefined
+      const b = typeof input.end_rung === 'number' ? input.end_rung : undefined
+      if (a !== undefined || b !== undefined) what = `rungs ${a ?? 0}${b !== undefined ? `-${b}` : '+'}`
+    } else if (Array.isArray(input.rungs)) what = `${input.rungs.length} rung${input.rungs.length === 1 ? '' : 's'}`
     else if (typeof input.st === 'string') what = `${input.st.split('\n').length} lines of ST`
     const path = typeof input.path === 'string' && input.path !== '' ? input.path.split(/[\\/]/).pop() : undefined
     const detail = ` · ${title}${what ? ` · ${what}` : ''}${path ? ` · checked against ${path}` : ''}`
@@ -437,7 +499,7 @@ export const register: Register = (on, options) => {
   })
 
   on('ui.render', { component: 'ToolResult' }, async ($, e, next) => {
-    if (!isOurTool(e.props.tool) || e.props.isExpanded === true || e.props.isErrored) return next(e)
+    if (!drawsInline(e.props.tool) || e.props.isExpanded === true || e.props.isErrored) return next(e)
     const entry = (await read($, calls)).find(c => c.id === e.props.tool_use_id)
     if (!entry) return next(e)
     return drawCallBlock($, e, entry, { used: 0 })
@@ -448,7 +510,7 @@ export const register: Register = (on, options) => {
     if (e.props.isExpanded) return next(e)
     const stored = await read($, calls)
     const entries = e.props.calls
-      .filter(c => isOurTool(c.tool) && !c.isRunning && !c.isErrored && c.tool_use_id !== undefined)
+      .filter(c => drawsInline(c.tool) && !c.isRunning && !c.isErrored && c.tool_use_id !== undefined)
       .map(c => stored.find(x => x.id === c.tool_use_id))
       .filter((x): x is { id: string; view: LadderView } => x !== undefined)
     if (entries.length === 0) return next(e)
