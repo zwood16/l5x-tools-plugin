@@ -22,11 +22,14 @@ and the listener converts it when it arrives.
 Requires Windows PowerShell 5.1 (built into Windows). No build step: the C# is compiled on start.
 
 ```powershell
-# Start at logon (Startup-folder shortcut) and start it now:
+# Install (or update): copy to %LOCALAPPDATA%\StudioClipboard, start at logon, start it now:
 powershell -ExecutionPolicy Bypass -File tools\studio-clipboard\StudioClipboard.ps1 -Install
 
-# Remove the shortcut and stop the running listener:
+# Remove the shortcut, stop the running listener and delete the installed copy:
 powershell -ExecutionPolicy Bypass -File tools\studio-clipboard\StudioClipboard.ps1 -Uninstall
+
+# Show the script version, the installed version and whether a listener is running:
+powershell -ExecutionPolicy Bypass -File tools\studio-clipboard\StudioClipboard.ps1 -Version
 
 # Run the listener in the foreground (Ctrl+C to stop):
 powershell -STA -ExecutionPolicy Bypass -File tools\studio-clipboard\StudioClipboard.ps1
@@ -38,8 +41,15 @@ powershell -ExecutionPolicy Bypass -File tools\studio-clipboard\StudioClipboard.
 powershell -ExecutionPolicy Bypass -File tools\studio-clipboard\StudioClipboard.ps1 -Test -InputText 'XIC(a)OTE(b);'
 ```
 
-`-Install` points the shortcut at the script's current location, so run it again if you move the
-repository. Only one listener runs at a time. A second start exits with `Already running`.
+Install location: `%LOCALAPPDATA%\StudioClipboard\`. `-Install` copies `StudioClipboard.ps1` and
+`StudioClipboard.cs` there (plus a `version.txt`) and points the Startup shortcut at that copy, so
+moving the repository or updating the plugin doesn't break the installed listener.
+
+To update, run `-Install` again from the new copy. It stops the running listener, replaces the
+installed files and restarts it, and prints `Installed`, `Updated from version X to Y` or
+`Reinstalled`. Use `-Version` to compare the script and installed versions.
+
+Only one listener runs at a time. A second start exits with `Already running`.
 
 Log: `%LOCALAPPDATA%\StudioClipboard\log.txt` (start-up, conversions and errors; truncated at 1 MB).
 
@@ -87,5 +97,8 @@ Limitations:
   `powershell -NoProfile -ExecutionPolicy Bypass -File tools\studio-clipboard\test.ps1`
 - `test-clipboard.ps1`: integration tests. They overwrite the clipboard and start/stop a listener.
   `powershell -NoProfile -STA -ExecutionPolicy Bypass -File tools\studio-clipboard\test-clipboard.ps1`
+- `test-install.ps1`: tests `-Install`, `-Uninstall` and `-Version` using temp directories. It stops
+  any running listener.
+  `powershell -NoProfile -ExecutionPolicy Bypass -File tools\studio-clipboard\test-install.ps1`
 
 Verified with Logix Designer v37.11 on Windows 11, pasting locally and from Linux over RDP.
