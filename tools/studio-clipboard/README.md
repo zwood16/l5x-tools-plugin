@@ -4,8 +4,7 @@ A small Windows background tool that lets you paste rung text copied from anywhe
 Copy buttons, an L5X file, chat, or another computer over RDP) straight into Studio 5000.
 
 Studio 5000 ignores plain text when pasting rungs. It only pastes from its own clipboard formats,
-`Neutral Text Rung` / `Neutral Text Multiple Rungs` (see [docs/clipboard/README.md](../../docs/clipboard/README.md)
-for the research). This tool watches the clipboard, and when the plain text is valid L5X rung text,
+`Neutral Text Rung` / `Neutral Text Multiple Rungs`. This tool watches the clipboard, and when the plain text is valid L5X rung text,
 it adds Studio's format alongside it. The plain text stays, so pasting into other apps is unchanged.
 
 ```
@@ -100,5 +99,12 @@ Limitations:
 - `test-install.ps1`: tests `-Install`, `-Uninstall` and `-Version` using temp directories. It stops
   any running listener.
   `powershell -NoProfile -ExecutionPolicy Bypass -File tools\studio-clipboard\test-install.ps1`
+- `debug/dump_clip.ps1 [-OutDir dir]`: lists every clipboard format and dumps each to
+  `<id>_<name>.bin`. Use it to see what an app (such as Studio) puts on the clipboard.
+  `powershell -NoProfile -STA -ExecutionPolicy Bypass -File tools\studio-clipboard\debug\dump_clip.ps1`
+- `debug/set_clip.ps1 -Neutral '<text>' [-Format 'Neutral Text Multiple Rungs'] [-Plain '<text>']`:
+  empties the clipboard and writes the given formats by hand, without the converter.
+  `powershell -NoProfile -STA -ExecutionPolicy Bypass -File tools\studio-clipboard\debug\set_clip.ps1 -Neutral 'XIC{a_bool}OTE{a_value};   '`
+  Both must run in an STA PowerShell in the interactive desktop session.
 
 Verified with Logix Designer v37.11 on Windows 11, pasting locally and from Linux over RDP.

@@ -1,55 +1,150 @@
-# l5x-tools
+# L5X Tools
 
-Studio 5000 L5X tools for Claude Code:
+`l5x-tools` is a Claude Code plugin for working with Studio 5000 Logix Designer projects exported as `.L5X` files. This includes:
 
-- the L5X MCP server (`l5x-mcp`), bundled through `mcpServers` in `.claude-plugin/plugin.json`, so Claude can read routines, tags, AOIs and so on from `.L5X` project exports;
-- a viewer that draws ladder logic (RLL) and structured text (ST) the way Studio 5000 shows them, in the transcript and in a pane.
+- **The [L5X MCP server](https://github.com/zwood16/l5x-mcp)** (`l5x-mcp`).
+    - Claude can explore tasks, programs, routines, tags, UDTs, AOIs and I/O modules, read logic, and find cross-references without reading the large raw XML.
+    - It can also edit projects and create L5X import files for individual routines, programs, etc. These are always written to a new `.L5X` file.
+- **A ladder and structured text viewer.** Ladder logic (RLL) and structured text (ST) are drawn the way Studio 5000 shows them, inline in the conversation and in a `/ladder` pane.
+- **An optional [Studio Clipboard Converter](#studio-clipboard-converter-optional)**, a Windows PowerShell listener that lets you paste ladder logic rungs copied from the viewer straight into Studio 5000.
 
-## Related tools
+> [!NOTE]
+> The viewer draws ladder (RLL) and structured text (ST) routines only. Function block diagrams (FBD) and sequential function charts (SFC) are not drawn, although the MCP server can read and edit them.
+>
+> The plugin uses Claude Code's plugin hooks modules, which are early access and may change.
+>
+> This project is not affiliated with Rockwell Automation in any way.
 
-- [l5x-mcp](https://github.com/zwood16/l5x-mcp): the MCP server this plugin bundles.
-    - [py_l5x](https://github.com/zwood16/py_l5x): the L5X parser used by the L5X MCP server.
-- [studio5000-docs-mcp](https://github.com/zwood16/studio5000-docs-mcp): An MCP server for reading the Studio 5000 documentation
+## Quick Start
 
-## Requirements
+### Requirements
 
-- Claude Code with plugin hooks modules. The mod API this plugin uses is early access and may change.
-- `uv` installed and on `PATH`. The bundled server is started with `uvx`, which downloads the server and its dependencies on first use.
-    - Windows: `winget install --id=astral-sh.uv -e`, or `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
-    - Linux and macOS: `curl -LsSf https://astral.sh/uv/install.sh | sh`
+- [Claude Code](https://docs.claude.com/en/docs/claude-code) with plugin hooks modules.
+- [uv](https://docs.astral.sh/uv/getting-started/installation/). The bundled server is started with `uvx l5x-mcp@<version>`, which downloads `l5x-mcp` and its dependencies (including [py_l5x](https://github.com/zwood16/py_l5x)) from PyPI on first use. The version is pinned in `.claude-plugin/plugin.json` and moves with plugin releases.
 
-The server reads `.L5X` files under the project folder Claude Code is started in. `.ACD` files cannot be read: export them to `.L5X` from Studio 5000 first (File > Save As, type L5X).
+### Load the Plugin
 
-## Options
+> [!NOTE]
+> Support for installing this plugin with the `/plugin` command is coming soon.
+
+For now
+
+```bash
+git clone https://github.com/zwood16/l5x-tools-plugin
+claude --plugin-dir /path/to/l5x-tools-plugin
+```
+
+Start `claude` in the folder that holds your `.L5X` exports. The server finds `.L5X` files anywhere under that folder and re-reads them when they change, so re-exporting from Studio 5000 is picked up without a restart.
+
+`.ACD` files cannot be read. Export them to `.L5X` from Studio 5000 first (File > Save As, type L5X).
+
+## Configuration
 
 Set these in the plugin's configuration menu (`/config`, or `/plugin` and choose this plugin). Changing one reloads the plugin.
 
-- `read_only` (default off): expose only the L5X read tools, with no edits and no component-file writes.
-- `l5xServer` (default `l5x`): only needed if you registered an L5X MCP server yourself (see `claude mcp list`) under another name. The bundled server is always recognised. The viewer also accepts tools from a server with this name; characters other than letters, digits, `_` and `-` are replaced by `_`, as Claude Code does for MCP tool names.
+| Option                  | Default | Meaning                                                                                                                                                                                                                                                           |
+| ----------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read_only`             | off     | Expose only the L5X read tools, with no edits and no component-file writes.                                                                                                                                                                                       |
+| `inline_routine_reads`  | off     | Draw every routine the server reads (`get_routine_logic`) inline in the conversation. When off, rungs are only drawn inline when Claude calls `show_ladder`. Routine reads update the `/ladder` pane either way.                                                  |
+| `vscode_inline_columns` | `0`     | Width, in code-font columns, of rungs drawn inline in the VS Code extension. `0` uses the reported width. See [VS Code](#vs-code).                                                                                                                                |
+| `l5xServer`             | `l5x`   | Only needed if you registered an L5X MCP server yourself (see `claude mcp list`) under another name. The viewer also accepts that server's tools. Characters other than letters, digits, `_` and `-` are replaced by `_`, as Claude Code does for MCP tool names. |
 
-- `vscode_inline_columns` (default `0`): the width, in code-font columns, of rungs drawn inline in the VS Code extension. VS Code reports the chat width only once, so inline rungs may not fill a wide chat panel; set this (40 or more, for example 140) to use the room. `0` uses the reported width. The `/ladder` pane follows its own width and needs no setting.
-- `inline_routine_reads` (default off): also draw every `get_routine_logic` call inline in the conversation. Off, only `show_ladder` draws inline; routine reads still update the `/ladder` pane.
+The bundled server is always recognised. If you have your own `l5x-mcp` server registered as well, both may run. The viewer will accept either.
 
-If you have your own `l5x` server registered as well, both may run. The viewer accepts either, and looks up AOIs through the same server the routine came from.
+## MCP Server
 
-## The viewer
+The bundled server is [`l5x-mcp`](https://github.com/zwood16/l5x-mcp). Its README lists the read and write tools and explains how editing works. In short:
 
-- **Inline rendering:** when Claude draws rungs with `show_ladder` (or, with `inline_routine_reads` on, reads a routine with `get_routine_logic`), the rungs are drawn in the transcript at the full width of the window: description text over contacts and coils, instruction boxes with operand rows, branches, and right-justified outputs. Rungs that are too wide wrap with a dashed connector. Press ctrl+o to see the raw tool output instead.
-- **Add-On Instructions:** AOIs are drawn with their real parameters, using `list_aois` and `get_aoi`. Source-protected AOIs are drawn with their parameters; source-protected routines can't be shown (their logic is encoded).
-- **Descriptions and values:** descriptions fall back to the data type's description when the tag has none. Timer/counter `?` Preset/Accum show their values when Claude reads the routine with `include_values` (offline snapshot values from the export, not live).
+- Edits never modify the source project. Every change is written to a new `.L5X` file (in `l5x-mcp-output/` by default) that you open or import in Studio 5000.
+- Logic is not checked by the tools. Open the result in Studio 5000 to verify it.
+
+## The Viewer
+
+| Command / tool | Description                                                                                                                                                                                                                                                                                                       |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/ladder`      | Open a side pane with the most recent routine read or proposed rungs, paged for long routines.                                                                                                                                                                                                                    |
+| `show_ladder`  | A tool Claude calls to show rungs or structured text it proposes, before writing them. Rung text that does not parse is reported back to Claude. To show existing logic, Claude passes `routine` (with `program` or `aoi`, and optionally `start_rung`, `end_rung` and `path`) and the plugin reads and draws it. |
+
+How rungs are drawn:
+
+- **Inline rendering:** rungs are drawn at the full width of the window: description text over contacts and coils, instruction boxes with operand rows, branches, and right-justified outputs. Rungs that are too wide wrap with a dashed connector. Press ctrl+o to see the raw tool output instead.
+- **Add-On Instructions:** AOIs are drawn with their real parameters, using `list_aois` and `get_aoi`. Source-protected AOIs are drawn with their parameters; source-protected routines can't be shown because their logic is encoded.
+- **Descriptions and values:** descriptions fall back to the data type's description when the tag has none. Timer and counter `?` Preset/Accum show values when Claude reads the routine with `include_values`. These are offline snapshot values from the export, not live values.
 - **Errors:** a rung that does not parse, or that uses an instruction the project does not know, is drawn in red with a `✗` and the reason under it.
-- **Copy:** every rung has a `Copy rung N` button, and the header has `Copy all`. They copy the rung text in L5X neutral form. Studio 5000 won't paste plain text as rungs; run the [Studio Clipboard Converter](tools/studio-clipboard/README.md) on the Windows machine with Studio (including a VM over RDP) and the copied rungs paste with Ctrl+V.
+- **Structured text:** shown with syntax colouring.
+- **Copy:** every rung has a `Copy rung N` button, and the header has `Copy all`. They copy the rung text in L5X neutral form. Studio 5000 won't paste that as rungs on its own; see [Studio Clipboard Converter](#studio-clipboard-converter-optional).
 - **Compact:** the `Compact` / `Normal` button in the header switches to a narrower layout (short operand labels, shorter descriptions). The choice is remembered.
-- **`/ladder`:** opens a side pane with the most recent routine read or proposed rungs, paged for long routines.
-- **`show_ladder`:** a tool Claude can call to show rungs it proposes (or structured text) before writing them. It reports rung text that does not parse back to Claude. An optional `path` lets it check unknown instructions against the project's AOIs. To show existing logic, Claude passes `routine` (with `program` or `aoi`, and optionally `start_rung`, `end_rung` and `path`) instead of rungs; the plugin reads the routine itself and draws it.
-- Structured text is shown with syntax colouring.
-- **VS Code extension:** VS Code does not draw a monospace font for styled text, so there each rung's diagram is drawn in a code block (comments stay green above it, errors red below), and structured text is a plain code block. Operand colouring inside the diagram is not shown there.
 
 Operand labels and pins were checked against the Studio 5000 v38 help. The placement of outputs at the right rail is a best guess for the less common instructions.
 
-## Developing
+### VS Code
 
-- Load from a folder: `claude --plugin-dir <this folder>`. Saving a file reloads the hooks module.
-- Run the tests: `claude plugin test <this folder>`. Check the manifest and types: `claude plugin validate <this folder>`.
-- Source: `hooks/register.tsx` (hooks, pane, tool), `src/rll/` (parser, catalog, layout), `src/st/` (ST highlighter), `src/model.ts`.
+The VS Code extension does not draw a monospace font for styled text, so there each rung's diagram is drawn in a code block (comments stay green above it, errors red below), and structured text is a plain code block. Operand colouring inside the diagram is not shown.
+
+VS Code reports the chat width only once, so inline rungs may not fill a wide chat panel. Set `vscode_inline_columns` (40 or more, for example 140) to use the room. The `/ladder` pane follows its own width and needs no setting.
+
+## Studio Clipboard Converter (Optional)
+
+Studio 5000 won't paste plain text as ladder rungs, so rungs copied from the [viewer](#the-viewer) can't be pasted directly. The Studio Clipboard Converter is a small PowerShell listener that watches the Windows clipboard. When you copy valid L5X rung text (from the viewer's Copy buttons, an L5X file, chat, and so on), it adds Studio's own rung format next to the text, and Ctrl+V in Studio pastes the rungs. Other text is left alone, and pasting into other apps works as before.
+
+Install it on the Windows machine that runs Studio 5000, in your logged-in desktop session. If Studio runs in a VM you reach over RDP, install it in the VM: RDP carries the plain text across, and the listener converts it when it arrives.
+
+### Install
+
+Requires Windows PowerShell 5.1 (built into Windows). There is no build step.
+
+1. Get the `tools\studio-clipboard` folder from this repository onto the Windows machine (clone it, or download the repository ZIP from GitHub).
+2. From the repository folder, run:
+
+    ```powershell
+    powershell -ExecutionPolicy Bypass -File tools\studio-clipboard\StudioClipboard.ps1 -Install
+    ```
+
+    This copies the converter to `%LOCALAPPDATA%\StudioClipboard`, adds a shortcut to your Startup folder so it starts at logon, and starts it now. The downloaded copy is no longer needed afterwards.
+
+Run the same command from a newer copy to update. Other commands:
+
+```powershell
+# Show the script version, the installed version and whether the listener is running:
+powershell -ExecutionPolicy Bypass -File tools\studio-clipboard\StudioClipboard.ps1 -Version
+
+# Stop the listener, remove the Startup shortcut and delete the installed copy:
+powershell -ExecutionPolicy Bypass -File tools\studio-clipboard\StudioClipboard.ps1 -Uninstall
+```
+
+### Notes
+
+- Rung comments are not carried; Studio's text format has no place for them.
+- The log is at `%LOCALAPPDATA%\StudioClipboard\log.txt`.
+- See [tools/studio-clipboard/README.md](tools/studio-clipboard/README.md) for what it converts, its limitations and its tests.
+
+## Related Tools
+
+- [logix-help-mcp](https://github.com/zwood16/logix-help-mcp): an MCP server for reading the Studio 5000 Logix Designer help.
+
+## Development
+
+### Install from source
+
+```bash
+git clone https://github.com/zwood16/l5x-tools-plugin
+cd l5x-tools-plugin
+claude --plugin-dir .
+```
+
+Saving a file reloads the hooks module.
+
+- `hooks/register.tsx`: hooks, the `/ladder` pane and the `show_ladder` tool.
+- `src/rll/`: rung parser, instruction catalog and layout.
+- `src/st/`: structured text highlighter.
+- `src/model.ts`: the shared model.
 - `example-images/` (git-ignored) is the place for local reference screenshots; it is not published.
+
+### Running Tests
+
+```bash
+claude plugin test .
+claude plugin validate .
+```
+
+`claude plugin test` runs the tests. `claude plugin validate` checks the manifest and types.

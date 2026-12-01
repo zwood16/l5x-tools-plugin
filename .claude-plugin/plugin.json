@@ -1,6 +1,6 @@
 {
   "name": "l5x-tools",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Studio 5000 L5X tools: the L5X MCP server plus a ladder/structured-text viewer",
   "author": {
     "name": "Zac Wood",
@@ -48,11 +48,7 @@
     "l5x": {
       "command": "uvx",
       "args": [
-        "--from",
-        "https://github.com/zwood16/l5x-mcp/releases/download/v0.3.1/l5x_mcp-0.3.1-py3-none-any.whl",
-        "--with",
-        "https://github.com/zwood16/py_l5x/releases/download/v0.5.1/py_l5x-0.5.1-py3-none-any.whl",
-        "l5x-mcp"
+        "l5x-mcp@0.4.0"
       ],
       "env": {
         "L5X_MCP_ROOT": "${CLAUDE_PROJECT_DIR}",
