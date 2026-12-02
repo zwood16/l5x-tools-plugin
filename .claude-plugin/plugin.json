@@ -37,11 +37,11 @@
       "description": "VS Code reports the chat width only once, so inline rungs may not use the full panel. Set a width in code-font columns (40 or more, e.g. 140 for a wide chat panel). 0 uses the reported width.",
       "default": 0
     },
-    "vscode_code_blocks": {
-      "type": "boolean",
-      "title": "VS Code: draw ladder as code blocks",
-      "description": "Workaround for VS Code drawing monospace text in a proportional font. Turn off to draw rungs and structured text as styled text, the same as the terminal.",
-      "default": true
+    "vscode_render": {
+      "type": "string",
+      "title": "VS Code ladder rendering",
+      "description": "How VS Code draws ladder rungs. \"svg\" (default): rungs as vector images, aligned whatever the font. \"code\": monospace code blocks. \"text\": styled text, as on the terminal (misaligned in VS Code today).",
+      "default": "svg"
     },
     "inline_routine_reads": {
       "type": "boolean",

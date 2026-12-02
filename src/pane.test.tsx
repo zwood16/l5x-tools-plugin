@@ -414,7 +414,7 @@ test('a user-named server family still gets its own lookups', async ($, on) => {
   expect(calls.some(c => c.startsWith(BUNDLED))).toBe(false)
 })
 
-test('vscode draws a rung as Code between its comment and error Text', async ($, on) => {
+test('vscode draws a rung as Code between its comment and error Text', { options: { vscode_render: 'code' } }, async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.tool.call({ tool: 'mcp__l5x-tools__show_ladder', rungs: RUNGS } as any)
@@ -431,7 +431,7 @@ test('vscode draws a rung as Code between its comment and error Text', async ($,
   await term.unmount()
 })
 
-test('vscode_code_blocks=false draws a vscode pane as Text, with no Code', { options: { vscode_code_blocks: false } }, async ($, on) => {
+test('vscode_render=text draws a vscode pane as Text, with no Code', { options: { vscode_render: 'text' } }, async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.tool.call({ tool: 'mcp__l5x-tools__show_ladder', rungs: RUNGS } as any)
@@ -441,7 +441,7 @@ test('vscode_code_blocks=false draws a vscode pane as Text, with no Code', { opt
   await ui.unmount()
 })
 
-test('vscode: an unparseable rung has no Code, only the error text', async ($, on) => {
+test('vscode: an unparseable rung has no Code, only the error text', { options: { vscode_render: 'code' } }, async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.tool.call({ tool: 'mcp__l5x-tools__show_ladder', rungs: [{ number: 0, text: '@@' }] } as any)
@@ -451,7 +451,7 @@ test('vscode: an unparseable rung has no Code, only the error text', async ($, o
   await ui.unmount()
 })
 
-test('vscode draws structured text as one Code', async ($, on) => {
+test('vscode draws structured text as one Code', { options: { vscode_render: 'code' } }, async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.tool.call({ tool: 'mcp__l5x-tools__show_ladder', st: 'IF a THEN\n  b := 1;\nEND_IF;' } as any)
@@ -461,6 +461,25 @@ test('vscode draws structured text as one Code', async ($, on) => {
   const term = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await term.find({ type: 'Code' })).toBeUndefined()
   await term.unmount()
+})
+
+test('vscode draws an inline rung as Svg by default, with no Code', { options: { inline_routine_reads: true } }, async ($, on) => {
+  engine(on)
+  let id = ''
+  const payload = JSON.stringify({
+    file: 'p.L5X', container: { kind: 'program', name: 'Main' }, routine: 'Logic', type: 'RLL', detail: 'logic',
+    total_rungs: 1, rungs: [{ number: 7, text: 'XIC(startBtn)OTE(motorRun);' }],
+  })
+  on('tool.call', (_: unknown, e: { tool_use_id: string }) => {
+    id = e.tool_use_id
+    return { result: payload }
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: 'mcp__l5x__get_routine_logic' } as any)
+  const ui = await $.ui.mount({ ...RESULT(id, 'mcp__l5x__get_routine_logic'), surface: 'vscode' })
+  expect(await ui.find({ type: 'Svg', alt: /Rung 7: XIC\(startBtn\)/ })).toBeDefined()
+  expect(await ui.find({ type: 'Code' })).toBeUndefined()
+  await ui.unmount()
 })
 
 test('by default routine reads fall through to the engine but still fill the pane', async ($, on) => {

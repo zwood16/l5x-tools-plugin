@@ -1,8 +1,9 @@
 import { atom, read, update } from 'claude-code'
-import type { CodeProps, ElementConstructor, Register, RenderElement, RenderSurface, TextProps } from 'claude-code'
+import type { CodeProps, ElementConstructor, Register, RenderElement, RenderSurface, SvgProps, TextProps } from 'claude-code'
 
 import { linesToText, renderRung } from '../src/rll/layout'
 import type { Line, Style } from '../src/rll/layout'
+import { linesToSvg } from '../src/rll/svg'
 import { highlightLines } from '../src/st/highlight'
 import type { StKind } from '../src/st/highlight'
 import { unknownWarning, aoiDefFrom, aoiNamesFrom, nonCatalogMnemonics, parseJsonText, proposeView, viewFromRoutineLogic } from '../src/model'
@@ -25,8 +26,12 @@ function vscodePaneColumns(reported: number): number {
 // VS Code reports the transcript width once (it does not follow the chat panel), so the inline width is a setting;
 // 0 uses the reported width.
 let vscodeInlineColumns = 0
-// Draw VS Code ladder and ST as Code blocks (workaround for mono Text in a proportional font); false uses styled Text.
-let vscodeCodeBlocks = true
+// How VS Code draws ladder: 'svg' (rungs as Svg images), 'code' (Code blocks) or 'text' (styled Text, misaligned in a
+// proportional font). ST is Code in 'svg' and 'code'.
+type VscodeRender = 'svg' | 'code' | 'text'
+let vscodeRender: VscodeRender = 'svg'
+// Svg source limit, in characters.
+const SVG_MAX = 131072
 const MAX_CALLS = 30
 // A tree draws at most 100,000 characters; stop well short of that.
 const CHAR_BUDGET = 60000
@@ -108,6 +113,39 @@ function rungBlockVscode(Text: Ctor, Code: ElementConstructor<CodeProps>, lines:
   lines.slice(0, start).forEach(l => out.push(<Text {...RLL_STYLE.comment}>{plain(l).trimStart()}</Text>))
   const middle = lines.slice(start, end)
   if (middle.length > 0) out.push(<Code source={linesToText(middle)} />)
+  lines.slice(end).forEach(l => out.push(<Text {...RLL_STYLE.error}>{plain(l).trimStart()}</Text>))
+  return out
+}
+
+// Like rungBlockVscode, but the middle lines draw as one Svg. A rung whose SVG is too large falls back to Code.
+function rungBlockSvg(
+  Text: Ctor,
+  Svg: ElementConstructor<SvgProps>,
+  Code: ElementConstructor<CodeProps>,
+  lines: Line[],
+  rung: { number?: number; text: string },
+): RenderElement[] {
+  const only = (l: Line, style: Style) => {
+    const real = l.filter(s => s.text.trim() !== '')
+    return real.length > 0 && real.every(s => s.style === style)
+  }
+  let start = 0
+  while (start < lines.length && only(lines[start] as Line, 'comment')) start++
+  let end = lines.length
+  while (end > start && only(lines[end - 1] as Line, 'error')) end--
+  const plain = (l: Line) => l.map(s => s.text).join('')
+  const out: RenderElement[] = []
+  lines.slice(0, start).forEach(l => out.push(<Text {...RLL_STYLE.comment}>{plain(l).trimStart()}</Text>))
+  const middle = lines.slice(start, end)
+  if (middle.length > 0) {
+    const { svg } = linesToSvg(middle)
+    if (svg.length > SVG_MAX) out.push(<Code source={linesToText(middle)} />)
+    else {
+      const alt = rung.number !== undefined ? `Rung ${rung.number}: ${rung.text}` : `Rung: ${rung.text}`
+      // No width/height: the surface draws the SVG at its own size and shrinks it to fit a narrower chat panel.
+      out.push(<Svg source={svg} alt={alt} />)
+    }
+  }
   lines.slice(end).forEach(l => out.push(<Text {...RLL_STYLE.error}>{plain(l).trimStart()}</Text>))
   return out
 }
@@ -214,9 +252,10 @@ async function enrich($: any, v: LadderView, id: string | undefined, names: L5xN
 async function drawCallBlock($: any, e: any, entry: { id: string; view: LadderView }, budget: { used: number }): Promise<RenderElement> {
     const v = entry.view as LadderView
     const dens = (await read($, density)) as LadderDensity
-    const { Box, Text, Button, Code } = $.ui.resolve(e) as ReturnType<typeof $.ui.resolve>
+    const { Box, Text, Button, Code, Svg } = $.ui.resolve(e) as ReturnType<typeof $.ui.resolve>
     const isVscode = e.surface === 'vscode'
-    const vscodeCode = isVscode && vscodeCodeBlocks
+    const vscodeCode = isVscode && vscodeRender !== 'text'
+    const vscodeSvg = isVscode && vscodeRender === 'svg'
     const mono: TextProps = e.surface === 'terminal' ? {} : { mono: true }
     const width = isVscode && vscodeInlineColumns > 0 ? vscodeInlineColumns : Math.max(40, (e.viewport?.columns ?? 100) - 4)
     const id = entry.id
@@ -240,7 +279,7 @@ async function drawCallBlock($: any, e: any, entry: { id: string; view: LadderVi
         const label = rung.number !== undefined ? `Copy rung ${rung.number}` : 'Copy rung'
         body.push(
           <Box flexDirection="column" key={`rung-${id}-${i}`}>
-            {vscodeCode ? rungBlockVscode(Text, Code, lines) : lines.map(l => rllLine(Text, l, mono))}
+            {vscodeSvg ? rungBlockSvg(Text, Svg, Code, lines, rung) : vscodeCode ? rungBlockVscode(Text, Code, lines) : lines.map(l => rllLine(Text, l, mono))}
             <Button key={`copy-${id}-${i}`} plain dimColor label={label} onPress={(p: { surface: RenderSurface }) => void copy(p, rung.text, `Rung ${rung.number ?? i}`)} />
             <Text> </Text>
           </Box>,
@@ -337,7 +376,7 @@ async function showRoutine($: any, e: any, inp: Record<string, unknown>) {
 export const register: Register = (on, options) => {
   const inl = Number(options.vscode_inline_columns)
   vscodeInlineColumns = Number.isFinite(inl) && inl >= 40 ? Math.floor(inl) : 0
-  vscodeCodeBlocks = !(options.vscode_code_blocks === false || options.vscode_code_blocks === 'false')
+  vscodeRender = options.vscode_render === 'code' || options.vscode_render === 'text' ? options.vscode_render : 'svg'
   inlineRoutineReads = options.inline_routine_reads === true || options.inline_routine_reads === 'true'
   const server = typeof options.l5xServer === 'string' && options.l5xServer !== '' ? options.l5xServer : 'l5x'
   l5x.user = l5xNames(server)
@@ -545,7 +584,8 @@ export const register: Register = (on, options) => {
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Button, Code } = $.ui.resolve(e)
-    const vscodeCode = e.surface === 'vscode' && vscodeCodeBlocks
+    // The pane is not SVG yet: 'svg' and 'code' both draw Code.
+    const vscodeCode = e.surface === 'vscode' && vscodeRender !== 'text'
     const v = (await read($, view)) as LadderView | null
     const cur = (await read($, page)) as number
     const dens = (await read($, density)) as LadderDensity
