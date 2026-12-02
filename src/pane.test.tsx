@@ -431,6 +431,16 @@ test('vscode draws a rung as Code between its comment and error Text', async ($,
   await term.unmount()
 })
 
+test('vscode_code_blocks=false draws a vscode pane as Text, with no Code', { options: { vscode_code_blocks: false } }, async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: 'mcp__l5x-tools__show_ladder', rungs: RUNGS } as any)
+  const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
+  expect(await ui.find({ type: 'Code' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /First rung/ })).toBeDefined()
+  await ui.unmount()
+})
+
 test('vscode: an unparseable rung has no Code, only the error text', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
@@ -527,6 +537,18 @@ test('show_ladder with routine reports truncation and how to continue', async ($
   expect(text.includes('Truncated')).toBe(true)
   expect(text.includes('of 50')).toBe(true)
   expect(text.includes('start_rung=8')).toBe(true)
+})
+
+test('show_ladder with routine denies with a clear message when the L5X server is down', async ($, on) => {
+  engine(on)
+  on('tool.call', (_: unknown, e: any) => {
+    if (String(e.tool).endsWith('__get_routine_logic')) throw new Error('No such tool available')
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const text = JSON.stringify(await $.tool.call({ tool: SHOW, routine: 'Logic', program: 'Main' } as any))
+  console.log('server down result:', text)
+  expect(text.includes('L5X MCP server is not connected')).toBe(true)
+  expect(text.includes('no hook answered')).toBe(false)
 })
 
 test('show_ladder with routine denies when get_routine_logic fails', async ($, on) => {

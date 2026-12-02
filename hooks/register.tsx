@@ -25,6 +25,8 @@ function vscodePaneColumns(reported: number): number {
 // VS Code reports the transcript width once (it does not follow the chat panel), so the inline width is a setting;
 // 0 uses the reported width.
 let vscodeInlineColumns = 0
+// Draw VS Code ladder and ST as Code blocks (workaround for mono Text in a proportional font); false uses styled Text.
+let vscodeCodeBlocks = true
 const MAX_CALLS = 30
 // A tree draws at most 100,000 characters; stop well short of that.
 const CHAR_BUDGET = 60000
@@ -214,6 +216,7 @@ async function drawCallBlock($: any, e: any, entry: { id: string; view: LadderVi
     const dens = (await read($, density)) as LadderDensity
     const { Box, Text, Button, Code } = $.ui.resolve(e) as ReturnType<typeof $.ui.resolve>
     const isVscode = e.surface === 'vscode'
+    const vscodeCode = isVscode && vscodeCodeBlocks
     const mono: TextProps = e.surface === 'terminal' ? {} : { mono: true }
     const width = isVscode && vscodeInlineColumns > 0 ? vscodeInlineColumns : Math.max(40, (e.viewport?.columns ?? 100) - 4)
     const id = entry.id
@@ -237,7 +240,7 @@ async function drawCallBlock($: any, e: any, entry: { id: string; view: LadderVi
         const label = rung.number !== undefined ? `Copy rung ${rung.number}` : 'Copy rung'
         body.push(
           <Box flexDirection="column" key={`rung-${id}-${i}`}>
-            {isVscode ? rungBlockVscode(Text, Code, lines) : lines.map(l => rllLine(Text, l, mono))}
+            {vscodeCode ? rungBlockVscode(Text, Code, lines) : lines.map(l => rllLine(Text, l, mono))}
             <Button key={`copy-${id}-${i}`} plain dimColor label={label} onPress={(p: { surface: RenderSurface }) => void copy(p, rung.text, `Rung ${rung.number ?? i}`)} />
             <Text> </Text>
           </Box>,
@@ -255,7 +258,7 @@ async function drawCallBlock($: any, e: any, entry: { id: string; view: LadderVi
           return
         }
         budget.used += l.text.length + gutter + 2
-        if (isVscode) {
+        if (vscodeCode) {
           shown.push(l)
           return
         }
@@ -268,7 +271,7 @@ async function drawCallBlock($: any, e: any, entry: { id: string; view: LadderVi
           </Text>,
         )
       })
-      body.push(<Box flexDirection="column" key={`st-${id}`}>{isVscode ? (shown.length > 0 ? stCodeVscode(Code, shown) : null) : rows}</Box>)
+      body.push(<Box flexDirection="column" key={`st-${id}`}>{vscodeCode ? (shown.length > 0 ? stCodeVscode(Code, shown) : null) : rows}</Box>)
     }
 
     return (
@@ -300,7 +303,19 @@ async function showRoutine($: any, e: any, inp: Record<string, unknown>) {
   for (const k of ['routine', 'program', 'aoi', 'start_rung', 'end_rung', 'path']) {
     if (inp[k] !== undefined) args[k] = inp[k]
   }
-  const r = await $.tool.call(args)
+  // $.tool.call rejects when no tool has that name: the L5X server is down or never connected (for example its root
+  // directory is missing). Answer with that instead of leaving the call unanswered.
+  let r
+  try {
+    r = await $.tool.call(args)
+  } catch (err) {
+    const why = err instanceof Error ? err.message : String(err)
+    return {
+      deny:
+        `show_ladder could not read routine "${String(inp.routine)}": the L5X MCP server is not connected (${why}). ` +
+        'Check /mcp for the l5x server and its error, or pass the rungs or st to show_ladder directly.',
+    }
+  }
   if (r.deny !== undefined) return { deny: typeof r.deny === 'string' ? r.deny : (textOf(r) ?? 'get_routine_logic was denied.') }
   const text = textOf(r) ?? ''
   if (r.isError === true) return { deny: text || 'get_routine_logic failed.' }
@@ -322,6 +337,7 @@ async function showRoutine($: any, e: any, inp: Record<string, unknown>) {
 export const register: Register = (on, options) => {
   const inl = Number(options.vscode_inline_columns)
   vscodeInlineColumns = Number.isFinite(inl) && inl >= 40 ? Math.floor(inl) : 0
+  vscodeCodeBlocks = !(options.vscode_code_blocks === false || options.vscode_code_blocks === 'false')
   inlineRoutineReads = options.inline_routine_reads === true || options.inline_routine_reads === 'true'
   const server = typeof options.l5xServer === 'string' && options.l5xServer !== '' ? options.l5xServer : 'l5x'
   l5x.user = l5xNames(server)
@@ -529,7 +545,7 @@ export const register: Register = (on, options) => {
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Button, Code } = $.ui.resolve(e)
-    const isVscode = e.surface === 'vscode'
+    const vscodeCode = e.surface === 'vscode' && vscodeCodeBlocks
     const v = (await read($, view)) as LadderView | null
     const cur = (await read($, page)) as number
     const dens = (await read($, density)) as LadderDensity
@@ -543,7 +559,7 @@ export const register: Register = (on, options) => {
 
     const mono: TextProps = e.surface === 'terminal' ? {} : { mono: true }
     const reported = (e.props as { bodyColumns?: number }).bodyColumns ?? 80
-    const cols = Math.max(20, isVscode ? vscodePaneColumns(reported) : reported)
+    const cols = Math.max(20, vscodeCode ? vscodePaneColumns(reported) : reported)
     const rows = e.viewport?.rows ?? 30
     const budget = Math.max(6, rows - 6)
     const copy = async (press: { surface: RenderSurface }, text: string, what: string) => {
@@ -566,7 +582,7 @@ export const register: Register = (on, options) => {
         const label = rung.number !== undefined ? `Copy rung ${rung.number}` : `Copy rung`
         return (
           <Box flexDirection="column" key={`rung-${i}`}>
-            {isVscode ? rungBlockVscode(Text, Code, rendered[i] ?? []) : (rendered[i] ?? []).map(l => rllLine(Text, l, mono))}
+            {vscodeCode ? rungBlockVscode(Text, Code, rendered[i] ?? []) : (rendered[i] ?? []).map(l => rllLine(Text, l, mono))}
             <Button key={`copy-${rung.number ?? i}`} plain dimColor label={label} onPress={(p: { surface: RenderSurface }) => void copy(p, rung.text, `Rung ${rung.number ?? i}`)} />
             <Text> </Text>
           </Box>
@@ -578,7 +594,7 @@ export const register: Register = (on, options) => {
       pages = paginate(v.lines.map(() => 1), Math.max(5, rows - 4))
       pageNo = Math.min(Math.max(cur, 0), Math.max(pages.length - 1, 0))
       allText = v.lines.map(l => l.text).join('\n')
-      if (isVscode) {
+      if (vscodeCode) {
         const shown = (pages[pageNo] ?? []).map(i => v.lines[i] as { number: number; text: string })
         body = shown.length > 0 ? [stCodeVscode(Code, shown)] : []
       } else {
