@@ -37,10 +37,18 @@
       "description": "VS Code reports the chat width only once, so inline rungs may not use the full panel. Set a width in code-font columns (40 or more, e.g. 140 for a wide chat panel). 0 uses the reported width.",
       "default": 0
     },
-    "vscode_render": {
+    "ladder_render_vscode": {
       "type": "string",
       "title": "VS Code ladder rendering",
-      "description": "How VS Code draws ladder rungs. \"svg\" (default): rungs as vector images, aligned whatever the font. \"code\": monospace code blocks. \"text\": styled text, as on the terminal (misaligned in VS Code today).",
+      "description": "How VS Code draws ladder rungs. \"svg\" (default): vector images that scale to the panel. \"code\": monospace code blocks. \"text\": styled text, misaligned in VS Code's proportional font today.",
+      "options": ["svg", "code", "text"],
+      "default": "svg"
+    },
+    "ladder_render_desktop": {
+      "type": "string",
+      "title": "Claude Desktop ladder rendering",
+      "description": "How Claude Desktop draws ladder rungs. \"svg\" (default): vector images that scale to the chat column. \"code\": monospace code blocks. \"text\": styled monospace text laid out at the width Desktop reports when drawing, so it can be cut off if the chat column narrows afterwards.",
+      "options": ["svg", "code", "text"],
       "default": "svg"
     },
     "ladder_density": {

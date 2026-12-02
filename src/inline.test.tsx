@@ -19,7 +19,7 @@ async function drawShow($: any, input: Record<string, unknown>, surface: 'termin
   return $.ui.mount({ ...RESULT(id, SHOW), surface })
 }
 
-test('show_ladder reports parse errors and draws the rungs', async ($, on) => {
+test('show_ladder reports parse errors and draws the rungs as Text (terminal, and desktop in text mode)', { options: { ladder_render_desktop: 'text' } }, async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const r = await $.tool.call({ tool: SHOW, tool_use_id: 'toolu_show', title: 'Prog / Main', rungs: RUNGS } as any)
@@ -177,7 +177,7 @@ const RESULT = (id: string, tool: string) =>
     viewport: { columns: 120, rows: 40 },
   }) as const
 
-test('a stored call draws inline in the transcript, with copy buttons, on terminal and desktop', { options: { inline_routine_reads: true } }, async ($, on) => {
+test('a stored call draws inline in the transcript, with copy buttons, on terminal and desktop', { options: { inline_routine_reads: true, ladder_render_desktop: 'text' } }, async ($, on) => {
   engine(on)
   const copied: string[] = []
   on('ui.copy', (_: unknown, e: { text: string }) => {
@@ -237,7 +237,7 @@ const GROUP = (id: string, isExpanded: boolean) =>
     viewport: { columns: 120, rows: 40 },
   }) as const
 
-test('a collapsed ToolGroup keeps the engine line and draws our ladder after it', { options: { inline_routine_reads: true } }, async ($, on) => {
+test('a collapsed ToolGroup keeps the engine line and draws our ladder after it', { options: { inline_routine_reads: true, ladder_render_desktop: 'text' } }, async ($, on) => {
   engine(on)
   on('ui.render', ($: any, e: any) => {
     const { Text } = $.ui.resolve(e)
@@ -408,7 +408,7 @@ test('a user-named server family still gets its own lookups', { options: { inlin
   expect(calls.some(c => c.startsWith(BUNDLED))).toBe(false)
 })
 
-test('vscode draws a rung as Code between its comment and error Text', { options: { vscode_render: 'code' } }, async ($, on) => {
+test('vscode draws a rung as Code between its comment and error Text', { options: { ladder_render_vscode: 'code' } }, async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const ui = await drawShow($, { rungs: RUNGS }, 'vscode')
@@ -436,7 +436,7 @@ test('vscode draws a rung as Svg by default, between its comment and error Text,
   await ui.unmount()
 })
 
-test('vscode_render=text draws vscode rungs as Text, with no Code or Svg', { options: { vscode_render: 'text' } }, async ($, on) => {
+test('ladder_render_vscode=text draws vscode rungs as Text, with no Code or Svg', { options: { ladder_render_vscode: 'text' } }, async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const ui = await drawShow($, { rungs: RUNGS }, 'vscode')
@@ -466,6 +466,72 @@ test('vscode draws structured text as one Code, in svg and code modes', async ($
   const term = await $.ui.mount({ ...RESULT('toolu_show', SHOW), surface: 'terminal' })
   expect(await term.find({ type: 'Code' })).toBeUndefined()
   await term.unmount()
+})
+
+test('desktop draws a rung as Svg by default, with comment and error Text but no rung lines', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await drawShow($, { rungs: RUNGS }, 'desktop')
+  expect(await ui.find({ type: 'Svg', alt: /Rung 0: XIC\(a\)/ })).toBeDefined()
+  expect(await ui.find({ type: 'Code' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /MOVE/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /First rung/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /unterminated/ })).toBeDefined()
+  expect(await ui.find({ key: 'copy-toolu_show-1' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('desktop ladder_render_desktop=code draws rungs as Code', { options: { ladder_render_desktop: 'code' } }, async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await drawShow($, { rungs: RUNGS }, 'desktop')
+  expect(await ui.find({ type: 'Code', source: /│/ })).toBeDefined()
+  expect(await ui.find({ type: 'Svg' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('desktop draws ST as styled Text, not Code or Svg, in every mode', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await drawShow($, { st: 'IF a THEN\n  b := 1;\nEND_IF;' }, 'desktop')
+  expect(await ui.find({ type: 'Text', text: /END_IF/ })).toBeDefined()
+  expect(await ui.find({ type: 'Code' })).toBeUndefined()
+  expect(await ui.find({ type: 'Svg' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('the two surfaces choose independently: vscode svg + desktop text', { options: { ladder_render_vscode: 'svg', ladder_render_desktop: 'text' } }, async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const vs = await drawShow($, { rungs: RUNGS }, 'vscode')
+  expect(await vs.find({ type: 'Svg' })).toBeDefined()
+  expect(await vs.find({ type: 'Text', text: /MOVE/ })).toBeUndefined()
+  await vs.unmount()
+  const ds = await $.ui.mount({ ...RESULT('toolu_show', SHOW), surface: 'desktop' })
+  expect(await ds.find({ type: 'Text', text: /MOVE/ })).toBeDefined()
+  expect(await ds.find({ type: 'Svg' })).toBeUndefined()
+  await ds.unmount()
+})
+
+test('an invalid render value falls back to svg on both surfaces', { options: { ladder_render_vscode: 'bogus', ladder_render_desktop: 'huge' } }, async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const vs = await drawShow($, { rungs: RUNGS }, 'vscode')
+  expect(await vs.find({ type: 'Svg' })).toBeDefined()
+  await vs.unmount()
+  const ds = await $.ui.mount({ ...RESULT('toolu_show', SHOW), surface: 'desktop' })
+  expect(await ds.find({ type: 'Svg' })).toBeDefined()
+  await ds.unmount()
+})
+
+test('the terminal always draws rungs as Text, whatever the render options say', { options: { ladder_render_vscode: 'svg', ladder_render_desktop: 'svg' } }, async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await drawShow($, { rungs: RUNGS }, 'terminal')
+  expect(await ui.find({ type: 'Text', text: /MOVE/ })).toBeDefined()
+  expect(await ui.find({ type: 'Svg' })).toBeUndefined()
+  expect(await ui.find({ type: 'Code' })).toBeUndefined()
+  await ui.unmount()
 })
 
 test('start_line (0-based, as get_routine_logic) draws ST with Studio numbers: terminal gutter and vscode Code', async ($, on) => {

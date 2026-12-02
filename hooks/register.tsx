@@ -25,10 +25,12 @@ function vscodeMonoColumns(reported: number): number {
 // VS Code reports the transcript width once (it does not follow the chat panel), so the inline width is a setting;
 // 0 uses the reported width.
 let vscodeInlineColumns = 0
-// How VS Code draws ladder: 'svg' (rungs as Svg images), 'code' (Code blocks) or 'text' (styled Text, misaligned in a
-// proportional font). ST is Code in 'svg' and 'code'.
-type VscodeRender = 'svg' | 'code' | 'text'
-let vscodeRender: VscodeRender = 'svg'
+// How each GUI surface (VS Code, Claude Desktop) draws rungs: 'svg' (Svg images), 'code' (Code blocks) or 'text' (styled
+// Text, misaligned in VS Code's proportional font). The terminal always draws Text. ST is Code on VS Code when its mode
+// is 'svg' or 'code', and styled Text elsewhere (always on Desktop).
+type LadderRender = 'svg' | 'code' | 'text'
+// Per surface (the ladder_render_vscode and ladder_render_desktop options).
+const ladderRender: Record<'vscode' | 'desktop', LadderRender> = { vscode: 'svg', desktop: 'svg' }
 // Layout density of every drawn rung (the ladder_density option).
 let ladderDensity: LadderDensity = 'normal'
 // Svg source limit, in characters.
@@ -95,7 +97,7 @@ function rllLine(Text: Ctor, line: Line, mono: TextProps) {
   )
 }
 
-// vscode paints mono Text in a proportional font, so a rung draws as one block (Svg or Code) between its leading comment
+// The GUI surfaces draw a rung as one block (Svg or Code) between its leading comment
 // lines and trailing error lines, which stay Text.
 function splitRung(lines: Line[]): { comments: Line[]; body: Line[]; errors: Line[] } {
   const only = (l: Line, style: Style) => {
@@ -109,10 +111,10 @@ function splitRung(lines: Line[]): { comments: Line[]; body: Line[]; errors: Lin
   return { comments: lines.slice(0, start), body: lines.slice(start, end), errors: lines.slice(end) }
 }
 
-type VscodeUi = { Text: Ctor; Code: ElementConstructor<CodeProps>; Svg: ElementConstructor<SvgProps> }
+type GuiUi = { Text: Ctor; Code: ElementConstructor<CodeProps>; Svg: ElementConstructor<SvgProps> }
 
 // The rung as vscode draws it in 'svg' or 'code' mode. An Svg too large for the source limit falls back to Code.
-function rungBlockVscode(ui: VscodeUi, mode: 'svg' | 'code', lines: Line[], rung: { number?: number; text: string }): RenderElement[] {
+function rungBlockGui(ui: GuiUi, mode: 'svg' | 'code', lines: Line[], rung: { number?: number; text: string }): RenderElement[] {
   const { Text, Code, Svg } = ui
   const plain = (l: Line) => l.map(s => s.text).join('')
   const { comments, body, errors } = splitRung(lines)
@@ -131,7 +133,7 @@ function rungBlockVscode(ui: VscodeUi, mode: 'svg' | 'code', lines: Line[], rung
 }
 
 // One Code for ST lines; startLine only when the line numbers run on without a gap.
-function stCodeVscode(Code: ElementConstructor<CodeProps>, lines: { number: number; text: string }[]): RenderElement {
+function stCodeGui(Code: ElementConstructor<CodeProps>, lines: { number: number; text: string }[]): RenderElement {
   const first = lines[0]
   const contiguous = first !== undefined && lines.every((l, i) => l.number === first.number + i)
   const source = lines.map(l => l.text).join('\n')
@@ -209,14 +211,19 @@ async function drawCallBlock($: any, e: any, entry: { id: string; view: LadderVi
     const v = entry.view as LadderView
     const { Box, Text, Button, Code, Svg } = $.ui.resolve(e) as ReturnType<typeof $.ui.resolve>
     const isVscode = e.surface === 'vscode'
-    const vscodeMode = isVscode && vscodeRender !== 'text' ? vscodeRender : null
+    const isGui = isVscode || e.surface === 'desktop'
+    // How rungs draw on a GUI surface (null: styled Text). ST is Code only on vscode; desktop draws ST as styled Text.
+    const surfaceMode = isVscode ? ladderRender.vscode : e.surface === 'desktop' ? ladderRender.desktop : 'text'
+    const guiMode = isGui && surfaceMode !== 'text' ? surfaceMode : null
+    const stCode = isVscode && surfaceMode !== 'text'
     const mono: TextProps = e.surface === 'terminal' ? {} : { mono: true }
     const reportedInline = Math.max(40, (e.viewport?.columns ?? 100) - 4)
     // On vscode the reported width is in proportional-font cells; an Svg lays out in monospace cells and scales to the
     // panel, so it takes the scaled column count (too few columns would draw it larger than the text around it).
+    // Desktop lays out at the reported width; its cell scale is unmeasured.
     const width = isVscode && vscodeInlineColumns > 0
       ? vscodeInlineColumns
-      : vscodeMode === 'svg' ? vscodeMonoColumns(reportedInline) : reportedInline
+      : isVscode && guiMode === 'svg' ? vscodeMonoColumns(reportedInline) : reportedInline
     const id = entry.id
     const copy = async (press: { surface: RenderSurface }, text: string, what: string) => {
       const r = await $.ui.copy({ text, surface: press.surface })
@@ -238,7 +245,7 @@ async function drawCallBlock($: any, e: any, entry: { id: string; view: LadderVi
         const label = rung.number !== undefined ? `Copy rung ${rung.number}` : 'Copy rung'
         body.push(
           <Box flexDirection="column" key={`rung-${id}-${i}`}>
-            {vscodeMode ? rungBlockVscode({ Text, Code, Svg }, vscodeMode, lines, rung) : lines.map(l => rllLine(Text, l, mono))}
+            {guiMode ? rungBlockGui({ Text, Code, Svg }, guiMode, lines, rung) : lines.map(l => rllLine(Text, l, mono))}
             <Button key={`copy-${id}-${i}`} plain dimColor label={label} onPress={(p: { surface: RenderSurface }) => void copy(p, rung.text, `Rung ${rung.number ?? i}`)} />
             <Text> </Text>
           </Box>,
@@ -256,7 +263,7 @@ async function drawCallBlock($: any, e: any, entry: { id: string; view: LadderVi
           return
         }
         budget.used += l.text.length + gutter + 2
-        if (vscodeMode) {
+        if (stCode) {
           shown.push(l)
           return
         }
@@ -269,7 +276,7 @@ async function drawCallBlock($: any, e: any, entry: { id: string; view: LadderVi
           </Text>,
         )
       })
-      body.push(<Box flexDirection="column" key={`st-${id}`}>{vscodeMode ? (shown.length > 0 ? stCodeVscode(Code, shown) : null) : rows}</Box>)
+      body.push(<Box flexDirection="column" key={`st-${id}`}>{stCode ? (shown.length > 0 ? stCodeGui(Code, shown) : null) : rows}</Box>)
     }
 
     return (
@@ -341,7 +348,9 @@ async function showRoutine($: any, e: any, inp: Record<string, unknown>) {
 export const register: Register = (on, options) => {
   const inl = Number(options.vscode_inline_columns)
   vscodeInlineColumns = Number.isFinite(inl) && inl >= 40 ? Math.floor(inl) : 0
-  vscodeRender = options.vscode_render === 'code' || options.vscode_render === 'text' ? options.vscode_render : 'svg'
+  const renderOf = (v: unknown): LadderRender => (v === 'code' || v === 'text' ? v : 'svg')
+  ladderRender.vscode = renderOf(options.ladder_render_vscode)
+  ladderRender.desktop = renderOf(options.ladder_render_desktop)
   ladderDensity = options.ladder_density === 'compact' ? 'compact' : 'normal'
   inlineRoutineReads = options.inline_routine_reads === true || options.inline_routine_reads === 'true'
   const server = typeof options.l5xServer === 'string' && options.l5xServer !== '' ? options.l5xServer : 'l5x'

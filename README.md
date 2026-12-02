@@ -47,8 +47,9 @@ Set these in the plugin's configuration menu (`/config`, or `/plugin` and choose
 | `read_only`             | off     | Expose only the L5X read tools, with no edits and no component-file writes.                                                                                                                                                                                       |
 | `inline_routine_reads`  | off     | Draw every routine the server reads (`get_routine_logic`) inline in the conversation. When off, rungs are only drawn inline when Claude calls `show_ladder`.                                                  |
 | `ladder_density`        | `normal` | `normal` or `compact`. Compact draws rungs narrower: short operand labels in instruction boxes, descriptions wrapped at 16 characters and limited to 2 lines (normal: 20 and 3), and tighter boxes. |
-| `vscode_render`         | `svg`   | How the VS Code extension draws rungs: `svg` (vector images), `code` (monospace code blocks) or `text` (styled text, as on the terminal; misaligned in VS Code). See [VS Code](#vs-code). |
-| `vscode_inline_columns` | `0`     | Width, in code-font columns, of rungs drawn inline in the VS Code extension. `0` uses the reported width. See [VS Code](#vs-code).                                                                                                                                |
+| `ladder_render_vscode`  | `svg`   | How VS Code draws rungs: `svg` (vector images, scaled to the panel), `code` (monospace code blocks) or `text` (styled text, misaligned in VS Code's proportional font). Pick it in `/config`. See [VS Code and Desktop](#vs-code-and-claude-desktop). |
+| `ladder_render_desktop` | `svg`   | How Claude Desktop draws rungs: `svg` (vector images, scaled to the chat column), `code` (monospace code blocks) or `text` (styled monospace text, laid out at the width Desktop reports when drawing, so it can be cut off if the chat column narrows afterwards). Pick it in `/config`. |
+| `vscode_inline_columns` | `0`     | Width, in code-font columns, of rungs drawn inline in the VS Code extension. `0` uses the reported width. See [VS Code](#vs-code-and-claude-desktop).                                                                                                                                |
 | `l5xServer`             | `l5x`   | Only needed if you registered an L5X MCP server yourself (see `claude mcp list`) under another name. The viewer also accepts that server's tools. Characters other than letters, digits, `_` and `-` are replaced by `_`, as Claude Code does for MCP tool names. |
 
 The bundled server is always recognised. If you have your own `l5x-mcp` server registered as well, both may run. The viewer will accept either.
@@ -78,9 +79,9 @@ How rungs are drawn:
 
 Operand labels and pins were checked against the Studio 5000 v38 help. The placement of outputs at the right rail is a best guess for the less common instructions.
 
-### VS Code
+### VS Code and Claude Desktop
 
-The VS Code extension does not draw a monospace font for styled text, so by default (`vscode_render` = `svg`) each rung's diagram is drawn as a vector image, with the same colours as the terminal (comments stay green above it, errors red below). Structured text is a plain code block. Set `vscode_render` to `code` to draw rungs as code blocks instead (operand colouring is not shown), or `text` for styled text (misaligned in VS Code today).
+The VS Code extension does not draw a monospace font for styled text, and Claude Desktop cuts wide text lines at the chat column. So by default (`ladder_render_vscode` and `ladder_render_desktop` = `svg`) each rung's diagram is drawn as a vector image on both, with the same colours as the terminal (comments stay green above it, errors red below). Structured text is a plain code block in VS Code and styled text on Desktop. Set the option for your surface to `code` to draw rungs as code blocks instead (operand colouring is not shown), or `text` for styled text (misaligned in VS Code today).
 
 VS Code reports the chat width only once, so inline rungs may not fill a wide chat panel. Set `vscode_inline_columns` (40 or more, for example 140) to use the room.
 
