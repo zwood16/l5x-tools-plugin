@@ -97,9 +97,9 @@ function rllLine(Text: Ctor, line: Line, mono: TextProps) {
   )
 }
 
-// vscode paints mono Text in a proportional font, so a rung draws as one Code (monospace) between its leading comment
+// vscode paints mono Text in a proportional font, so a rung draws as one block (Svg or Code) between its leading comment
 // lines and trailing error lines, which stay Text.
-function rungBlockVscode(Text: Ctor, Code: ElementConstructor<CodeProps>, lines: Line[]): RenderElement[] {
+function splitRung(lines: Line[]): { comments: Line[]; body: Line[]; errors: Line[] } {
   const only = (l: Line, style: Style) => {
     const real = l.filter(s => s.text.trim() !== '')
     return real.length > 0 && real.every(s => s.style === style)
@@ -108,45 +108,27 @@ function rungBlockVscode(Text: Ctor, Code: ElementConstructor<CodeProps>, lines:
   while (start < lines.length && only(lines[start] as Line, 'comment')) start++
   let end = lines.length
   while (end > start && only(lines[end - 1] as Line, 'error')) end--
-  const plain = (l: Line) => l.map(s => s.text).join('')
-  const out: RenderElement[] = []
-  lines.slice(0, start).forEach(l => out.push(<Text {...RLL_STYLE.comment}>{plain(l).trimStart()}</Text>))
-  const middle = lines.slice(start, end)
-  if (middle.length > 0) out.push(<Code source={linesToText(middle)} />)
-  lines.slice(end).forEach(l => out.push(<Text {...RLL_STYLE.error}>{plain(l).trimStart()}</Text>))
-  return out
+  return { comments: lines.slice(0, start), body: lines.slice(start, end), errors: lines.slice(end) }
 }
 
-// Like rungBlockVscode, but the middle lines draw as one Svg. A rung whose SVG is too large falls back to Code.
-function rungBlockSvg(
-  Text: Ctor,
-  Svg: ElementConstructor<SvgProps>,
-  Code: ElementConstructor<CodeProps>,
-  lines: Line[],
-  rung: { number?: number; text: string },
-): RenderElement[] {
-  const only = (l: Line, style: Style) => {
-    const real = l.filter(s => s.text.trim() !== '')
-    return real.length > 0 && real.every(s => s.style === style)
-  }
-  let start = 0
-  while (start < lines.length && only(lines[start] as Line, 'comment')) start++
-  let end = lines.length
-  while (end > start && only(lines[end - 1] as Line, 'error')) end--
+type VscodeUi = { Text: Ctor; Code: ElementConstructor<CodeProps>; Svg: ElementConstructor<SvgProps> }
+
+// The rung as vscode draws it in 'svg' or 'code' mode. An Svg too large for the source limit falls back to Code.
+function rungBlockVscode(ui: VscodeUi, mode: 'svg' | 'code', lines: Line[], rung: { number?: number; text: string }): RenderElement[] {
+  const { Text, Code, Svg } = ui
   const plain = (l: Line) => l.map(s => s.text).join('')
+  const { comments, body, errors } = splitRung(lines)
   const out: RenderElement[] = []
-  lines.slice(0, start).forEach(l => out.push(<Text {...RLL_STYLE.comment}>{plain(l).trimStart()}</Text>))
-  const middle = lines.slice(start, end)
-  if (middle.length > 0) {
-    const { svg } = linesToSvg(middle)
-    if (svg.length > SVG_MAX) out.push(<Code source={linesToText(middle)} />)
-    else {
+  comments.forEach(l => out.push(<Text {...RLL_STYLE.comment}>{plain(l).trimStart()}</Text>))
+  if (body.length > 0) {
+    const svg = mode === 'svg' ? linesToSvg(body).svg : ''
+    if (mode === 'svg' && svg.length <= SVG_MAX) {
       const alt = rung.number !== undefined ? `Rung ${rung.number}: ${rung.text}` : `Rung: ${rung.text}`
       // No width/height: the surface draws the SVG at its own size and shrinks it to fit a narrower chat panel.
       out.push(<Svg source={svg} alt={alt} />)
-    }
+    } else out.push(<Code source={linesToText(body)} />)
   }
-  lines.slice(end).forEach(l => out.push(<Text {...RLL_STYLE.error}>{plain(l).trimStart()}</Text>))
+  errors.forEach(l => out.push(<Text {...RLL_STYLE.error}>{plain(l).trimStart()}</Text>))
   return out
 }
 
@@ -254,10 +236,14 @@ async function drawCallBlock($: any, e: any, entry: { id: string; view: LadderVi
     const dens = (await read($, density)) as LadderDensity
     const { Box, Text, Button, Code, Svg } = $.ui.resolve(e) as ReturnType<typeof $.ui.resolve>
     const isVscode = e.surface === 'vscode'
-    const vscodeCode = isVscode && vscodeRender !== 'text'
-    const vscodeSvg = isVscode && vscodeRender === 'svg'
+    const vscodeMode = isVscode && vscodeRender !== 'text' ? vscodeRender : null
     const mono: TextProps = e.surface === 'terminal' ? {} : { mono: true }
-    const width = isVscode && vscodeInlineColumns > 0 ? vscodeInlineColumns : Math.max(40, (e.viewport?.columns ?? 100) - 4)
+    const reportedInline = Math.max(40, (e.viewport?.columns ?? 100) - 4)
+    // On vscode the reported width is in proportional-font cells; an Svg lays out in monospace cells and scales to the
+    // panel, so it takes the scaled column count (too few columns would draw it larger than the text around it).
+    const width = isVscode && vscodeInlineColumns > 0
+      ? vscodeInlineColumns
+      : vscodeMode === 'svg' ? vscodePaneColumns(reportedInline) : reportedInline
     const id = entry.id
     const copy = async (press: { surface: RenderSurface }, text: string, what: string) => {
       const r = await $.ui.copy({ text, surface: press.surface })
@@ -279,7 +265,7 @@ async function drawCallBlock($: any, e: any, entry: { id: string; view: LadderVi
         const label = rung.number !== undefined ? `Copy rung ${rung.number}` : 'Copy rung'
         body.push(
           <Box flexDirection="column" key={`rung-${id}-${i}`}>
-            {vscodeSvg ? rungBlockSvg(Text, Svg, Code, lines, rung) : vscodeCode ? rungBlockVscode(Text, Code, lines) : lines.map(l => rllLine(Text, l, mono))}
+            {vscodeMode ? rungBlockVscode({ Text, Code, Svg }, vscodeMode, lines, rung) : lines.map(l => rllLine(Text, l, mono))}
             <Button key={`copy-${id}-${i}`} plain dimColor label={label} onPress={(p: { surface: RenderSurface }) => void copy(p, rung.text, `Rung ${rung.number ?? i}`)} />
             <Text> </Text>
           </Box>,
@@ -297,7 +283,7 @@ async function drawCallBlock($: any, e: any, entry: { id: string; view: LadderVi
           return
         }
         budget.used += l.text.length + gutter + 2
-        if (vscodeCode) {
+        if (vscodeMode) {
           shown.push(l)
           return
         }
@@ -310,7 +296,7 @@ async function drawCallBlock($: any, e: any, entry: { id: string; view: LadderVi
           </Text>,
         )
       })
-      body.push(<Box flexDirection="column" key={`st-${id}`}>{vscodeCode ? (shown.length > 0 ? stCodeVscode(Code, shown) : null) : rows}</Box>)
+      body.push(<Box flexDirection="column" key={`st-${id}`}>{vscodeMode ? (shown.length > 0 ? stCodeVscode(Code, shown) : null) : rows}</Box>)
     }
 
     return (
@@ -583,9 +569,8 @@ export const register: Register = (on, options) => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text, Button, Code } = $.ui.resolve(e)
-    // The pane is not SVG yet: 'svg' and 'code' both draw Code.
-    const vscodeCode = e.surface === 'vscode' && vscodeRender !== 'text'
+    const { Box, Text, Button, Code, Svg } = $.ui.resolve(e)
+    const vscodeMode = e.surface === 'vscode' && vscodeRender !== 'text' ? vscodeRender : null
     const v = (await read($, view)) as LadderView | null
     const cur = (await read($, page)) as number
     const dens = (await read($, density)) as LadderDensity
@@ -599,7 +584,9 @@ export const register: Register = (on, options) => {
 
     const mono: TextProps = e.surface === 'terminal' ? {} : { mono: true }
     const reported = (e.props as { bodyColumns?: number }).bodyColumns ?? 80
-    const cols = Math.max(20, vscodeCode ? vscodePaneColumns(reported) : reported)
+    // VS Code reports proportional-font cells; Code and Svg both lay out in monospace cells (an Svg scales to the
+    // pane, so too few columns would draw it larger than the text around it).
+    const cols = Math.max(20, vscodeMode ? vscodePaneColumns(reported) : reported)
     const rows = e.viewport?.rows ?? 30
     const budget = Math.max(6, rows - 6)
     const copy = async (press: { surface: RenderSurface }, text: string, what: string) => {
@@ -622,7 +609,7 @@ export const register: Register = (on, options) => {
         const label = rung.number !== undefined ? `Copy rung ${rung.number}` : `Copy rung`
         return (
           <Box flexDirection="column" key={`rung-${i}`}>
-            {vscodeCode ? rungBlockVscode(Text, Code, rendered[i] ?? []) : (rendered[i] ?? []).map(l => rllLine(Text, l, mono))}
+            {vscodeMode ? rungBlockVscode({ Text, Code, Svg }, vscodeMode, rendered[i] ?? [], rung) : (rendered[i] ?? []).map(l => rllLine(Text, l, mono))}
             <Button key={`copy-${rung.number ?? i}`} plain dimColor label={label} onPress={(p: { surface: RenderSurface }) => void copy(p, rung.text, `Rung ${rung.number ?? i}`)} />
             <Text> </Text>
           </Box>
@@ -634,7 +621,7 @@ export const register: Register = (on, options) => {
       pages = paginate(v.lines.map(() => 1), Math.max(5, rows - 4))
       pageNo = Math.min(Math.max(cur, 0), Math.max(pages.length - 1, 0))
       allText = v.lines.map(l => l.text).join('\n')
-      if (vscodeCode) {
+      if (vscodeMode) {
         const shown = (pages[pageNo] ?? []).map(i => v.lines[i] as { number: number; text: string })
         body = shown.length > 0 ? [stCodeVscode(Code, shown)] : []
       } else {

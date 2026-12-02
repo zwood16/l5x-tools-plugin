@@ -431,6 +431,28 @@ test('vscode draws a rung as Code between its comment and error Text', { options
   await term.unmount()
 })
 
+test('vscode pane draws a rung as Svg by default, between its comment and error Text, with no Code', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: 'mcp__l5x-tools__show_ladder', rungs: RUNGS } as any)
+  const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
+  expect(await ui.find({ type: 'Svg' })).toBeDefined()
+  expect(await ui.find({ type: 'Code' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /First rung/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /unterminated/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('vscode pane draws structured text as Code in svg mode', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  await $.tool.call({ tool: 'mcp__l5x-tools__show_ladder', st: 'IF a THEN\n  b := 1;\nEND_IF;' } as any)
+  const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
+  expect(await ui.find({ type: 'Code', source: /END_IF/ })).toBeDefined()
+  expect(await ui.find({ type: 'Svg' })).toBeUndefined()
+  await ui.unmount()
+})
+
 test('vscode_render=text draws a vscode pane as Text, with no Code', { options: { vscode_render: 'text' } }, async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
