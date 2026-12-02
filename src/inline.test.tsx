@@ -1,64 +1,41 @@
 import { expect, mock, test } from 'claude-code/testing'
 
-const PANE = {
-  plugin: 'l5x-tools',
-  component: 'Pane',
-  requestId: 'ladder',
-  props: {
-    title: 'Ladder',
-    isFocused: false,
-    bodyColumns: 100,
-    placement: 'dock',
-    scroll: { offset: 0, bodyRows: 40 },
-    view: {},
-  },
-} as const
-
 const RUNGS = [
   { number: 0, comment: 'First rung', text: 'XIC(a)[XIO(b) ,XIC(c) ]OTE(d);' },
   { number: 1, text: 'XIC(x)MOVE(1,y);' },
   { number: 2, text: 'XIC(' },
 ]
 
-const spy = { opened: 0 }
+const SHOW = 'mcp__l5x-tools__show_ladder'
 
 function engine(on: any) {
-  spy.opened = 0
-  on('command.register', () => ({ value: { command: 'ladder' } }))
-  on('ui.open', () => {
-    spy.opened++
-    return { value: { isPlaced: true } }
-  })
   on('tool.register', () => ({ value: {} }))
   on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
 }
 
-test('empty state shows the hint', async ($, on) => {
-  engine(on)
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  for (const surface of ['terminal', 'desktop'] as const) {
-    const ui = await $.ui.mount({ ...PANE, surface })
-    expect(await ui.find({ type: 'Text', text: /get_routine_logic/ })).toBeDefined()
-    await ui.unmount()
-  }
-})
+// Call show_ladder with a known tool_use_id and mount its inline ToolResult.
+async function drawShow($: any, input: Record<string, unknown>, surface: 'terminal' | 'desktop' | 'vscode', id = 'toolu_show') {
+  await $.tool.call({ tool: SHOW, tool_use_id: id, ...input } as any)
+  return $.ui.mount({ ...RESULT(id, SHOW), surface })
+}
 
 test('show_ladder reports parse errors and draws the rungs', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  const r = await $.tool.call({ tool: 'mcp__l5x-tools__show_ladder', title: 'Prog / Main', rungs: RUNGS } as any)
+  const r = await $.tool.call({ tool: SHOW, tool_use_id: 'toolu_show', title: 'Prog / Main', rungs: RUNGS } as any)
   console.log('show_ladder result:', JSON.stringify(r))
   const text = JSON.stringify(r)
   expect(text.includes('3 rungs')).toBe(true)
   expect(text.includes('rung 2')).toBe(true)
+  expect(text.includes('/ladder')).toBe(false)
 
   for (const surface of ['terminal', 'desktop'] as const) {
-    const ui = await $.ui.mount({ ...PANE, surface })
+    const ui = await $.ui.mount({ ...RESULT('toolu_show', SHOW), surface })
     expect(await ui.find({ type: 'Text', text: /Prog \/ Main/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /MOVE/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /unterminated/ })).toBeDefined()
-    expect(await ui.find({ key: 'copy-all' })).toBeDefined()
-    expect(await ui.find({ key: 'copy-1' })).toBeDefined()
+    expect(await ui.find({ key: 'copy-all-toolu_show' })).toBeDefined()
+    expect(await ui.find({ key: 'copy-toolu_show-1' })).toBeDefined()
     await ui.unmount()
   }
 })
@@ -71,11 +48,10 @@ test('copy buttons call ui.copy with the rung text', async ($, on) => {
     return { value: { isCopied: true } }
   })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await $.tool.call({ tool: 'mcp__l5x-tools__show_ladder', rungs: RUNGS } as any)
-  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  await ui.press({ key: 'copy-1' })
+  const ui = await drawShow($, { rungs: RUNGS }, 'desktop')
+  await ui.press({ key: 'copy-toolu_show-1' })
   expect(copied[0]).toBe('XIC(x)MOVE(1,y);')
-  await ui.press({ key: 'copy-all' })
+  await ui.press({ key: 'copy-all-toolu_show' })
   expect(copied[1]).toBe(RUNGS.map(r => r.text).join('\n'))
   await ui.unmount()
 })
@@ -83,9 +59,9 @@ test('copy buttons call ui.copy with the rung text', async ($, on) => {
 test('show_ladder with structured text draws highlighted lines', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await $.tool.call({ tool: 'mcp__l5x-tools__show_ladder', st: "IF a THEN\n  b := 1; // c\nEND_IF;" } as any)
+  await $.tool.call({ tool: SHOW, tool_use_id: 'toolu_show', st: "IF a THEN\n  b := 1; // c\nEND_IF;" } as any)
   for (const surface of ['terminal', 'desktop'] as const) {
-    const ui = await $.ui.mount({ ...PANE, surface })
+    const ui = await $.ui.mount({ ...RESULT('toolu_show', SHOW), surface })
     expect(await ui.find({ type: 'Text', text: /END_IF/ })).toBeDefined()
     await ui.unmount()
   }
@@ -99,39 +75,41 @@ test('show_ladder needs exactly one of rungs or st', async ($, on) => {
   expect(JSON.stringify(r).includes('exactly one')).toBe(true)
 })
 
-test('get_routine_logic result is parsed and left untouched', async ($, on) => {
+test('get_routine_logic result is left untouched and drawn inline when enabled', { options: { inline_routine_reads: true } }, async ($, on) => {
   engine(on)
   const payload = JSON.stringify({
     file: 'p.L5X', container: { kind: 'program', name: 'FanucRobot' }, routine: 'Logic', type: 'RLL', detail: 'logic',
     total_rungs: 25, rungs: [{ number: 2, text: 'XIC(a)OTE(b);' }, { number: 3, comment: 'c', text: 'NOP();' }],
     operands: { a: { desc: 'Start' } },
   })
-  on('tool.call', () => ({ result: payload }))
+  let id = ''
+  on('tool.call', (_: unknown, e: { tool_use_id: string }) => {
+    id = e.tool_use_id
+    return { result: payload }
+  })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   const r = await $.tool.call({ tool: 'mcp__l5x__get_routine_logic' } as any)
   console.log('get_routine_logic result:', JSON.stringify(r).slice(0, 200))
   expect(JSON.stringify(r).includes('FanucRobot')).toBe(true)
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const ui = await $.ui.mount({ ...RESULT(id, 'mcp__l5x__get_routine_logic'), surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /FanucRobot \/ Logic/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /rungs 2–3 of 25/ })).toBeDefined()
   await ui.unmount()
 })
 
-test('long routines page', async ($, on) => {
+test('a very long call stops at the size budget and says so', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  const rungs = Array.from({ length: 40 }, (_, i) => ({ number: i, text: 'XIC(a)OTE(b);' }))
-  await $.tool.call({ tool: 'mcp__l5x-tools__show_ladder', rungs } as any)
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await ui.find({ key: 'next' })).toBeDefined()
-  expect(await ui.find({ key: 'copy-0' })).toBeDefined()
-  expect(await ui.find({ key: 'copy-39' })).toBeUndefined()
-  await ui.press({ key: 'next' })
-  expect(await ui.find({ key: 'copy-0' })).toBeUndefined()
+  const rungs = Array.from({ length: 1000 }, (_, i) => ({ number: i, text: 'XIC(a)OTE(b);' }))
+  const ui = await drawShow($, { rungs }, 'terminal')
+  expect(await ui.find({ key: 'copy-toolu_show-0' })).toBeDefined()
+  expect(await ui.find({ key: 'copy-toolu_show-999' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /more rungs not drawn/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /\/ladder/ })).toBeUndefined()
   await ui.unmount()
 })
 
-test('AOI definitions are fetched after the routine result and drawn', async ($, on) => {
+test('AOI definitions are fetched after the routine result and drawn', { options: { inline_routine_reads: true } }, async ($, on) => {
   engine(on)
   const clock = mock.clock(on)
   mock.store(on)
@@ -145,8 +123,10 @@ test('AOI definitions are fetched after the routine result and drawn', async ($,
     { name: 'autoStep', data_type: 'BOOL', usage: 'Input', required: false, visible: true },
   ] })
   const calls: string[] = []
-  on('tool.call', (_: unknown, e: { tool: string }) => {
+  let id = ''
+  on('tool.call', (_: unknown, e: { tool: string; tool_use_id: string }) => {
     calls.push(e.tool)
+    if (e.tool === 'mcp__l5x__get_routine_logic') id = e.tool_use_id
     if (e.tool === 'mcp__l5x__list_aois') return { result: JSON.stringify({ aois: [{ name: 'SeqCtrl' }] }) }
     if (e.tool === 'mcp__l5x__get_aoi') return { result: aoi }
     return { result: routine }
@@ -155,21 +135,36 @@ test('AOI definitions are fetched after the routine result and drawn', async ($,
   await $.tool.call({ tool: 'mcp__l5x__get_routine_logic' } as any)
   await clock.advance(50)
   console.log('aoi calls:', JSON.stringify(calls))
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const ui = await $.ui.mount({ ...RESULT(id, 'mcp__l5x__get_routine_logic'), surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /\(faulted\)/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /autoStep/ })).toBeDefined()
   await ui.unmount()
 })
 
-test('the density button toggles and compact is remembered', async ($, on) => {
+const TON_RUNG = [{ number: 0, text: 'XIC(go)TON(t,?,?);' }]
+
+test('rungs draw at normal density by default', async ($, on) => {
   engine(on)
-  mock.store(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await $.tool.call({ tool: 'mcp__l5x-tools__show_ladder', rungs: RUNGS.slice(0, 2) } as any)
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await ui.find({ key: 'density' })).toBeDefined()
-  await ui.press({ key: 'density' })
-  expect((await ui.find({ key: 'density' }))?.text).toMatch(/Normal/)
+  const ui = await drawShow($, { rungs: TON_RUNG }, 'terminal')
+  expect(await ui.find({ type: 'Text', text: /Preset/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('ladder_density=compact draws rungs with short operand labels', { options: { ladder_density: 'compact' } }, async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await drawShow($, { rungs: TON_RUNG }, 'terminal')
+  expect(await ui.find({ type: 'Text', text: /Preset/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /Pre\b/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('an unknown ladder_density falls back to normal', { options: { ladder_density: 'huge' } }, async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await drawShow($, { rungs: TON_RUNG }, 'terminal')
+  expect(await ui.find({ type: 'Text', text: /Preset/ })).toBeDefined()
   await ui.unmount()
 })
 
@@ -200,7 +195,6 @@ test('a stored call draws inline in the transcript, with copy buttons, on termin
   })
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
   await $.tool.call({ tool: 'mcp__l5x__get_routine_logic' } as any)
-  expect(spy.opened).toBe(0)
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...RESULT(id, 'mcp__l5x__get_routine_logic'), surface })
     expect(await ui.find({ type: 'Text', text: /startBtn/ })).toBeDefined()
@@ -370,7 +364,7 @@ test('the bundled server family is recognised, whatever l5xServer says', { optio
   expect(await drawsFor($, on, `${BUNDLED}__get_routine_logic`)).toBe(true)
 })
 
-test('AOI lookups use the same family as the routine call', async ($, on) => {
+test('AOI lookups use the same family as the routine call', { options: { inline_routine_reads: true } }, async ($, on) => {
   engine(on)
   const clock = mock.clock(on)
   mock.store(on)
@@ -392,7 +386,7 @@ test('AOI lookups use the same family as the routine call', async ($, on) => {
   expect(calls.includes('mcp__l5x__list_aois')).toBe(false)
 })
 
-test('a user-named server family still gets its own lookups', async ($, on) => {
+test('a user-named server family still gets its own lookups', { options: { inline_routine_reads: true } }, async ($, on) => {
   engine(on)
   const clock = mock.clock(on)
   mock.store(on)
@@ -417,72 +411,77 @@ test('a user-named server family still gets its own lookups', async ($, on) => {
 test('vscode draws a rung as Code between its comment and error Text', { options: { vscode_render: 'code' } }, async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await $.tool.call({ tool: 'mcp__l5x-tools__show_ladder', rungs: RUNGS } as any)
-  const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
+  const ui = await drawShow($, { rungs: RUNGS }, 'vscode')
   expect(await ui.find({ type: 'Code', source: /│/ })).toBeDefined()
   expect(await ui.find({ type: 'Code', source: /startBtn|XIC|\ba\b/ })).toBeDefined()
+  expect(await ui.find({ type: 'Svg' })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: /First rung/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /unterminated/ })).toBeDefined()
-  expect(await ui.find({ key: 'copy-all' })).toBeDefined()
-  expect(await ui.find({ key: 'copy-1' })).toBeDefined()
+  expect(await ui.find({ key: 'copy-all-toolu_show' })).toBeDefined()
+  expect(await ui.find({ key: 'copy-toolu_show-1' })).toBeDefined()
   await ui.unmount()
-  const term = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const term = await $.ui.mount({ ...RESULT('toolu_show', SHOW), surface: 'terminal' })
   expect(await term.find({ type: 'Code' })).toBeUndefined()
   await term.unmount()
 })
 
-test('vscode pane draws a rung as Svg by default, between its comment and error Text, with no Code', async ($, on) => {
+test('vscode draws a rung as Svg by default, between its comment and error Text, with no Code', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await $.tool.call({ tool: 'mcp__l5x-tools__show_ladder', rungs: RUNGS } as any)
-  const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
-  expect(await ui.find({ type: 'Svg' })).toBeDefined()
+  const ui = await drawShow($, { rungs: RUNGS }, 'vscode')
+  expect(await ui.find({ type: 'Svg', alt: /Rung 0: XIC\(a\)/ })).toBeDefined()
   expect(await ui.find({ type: 'Code' })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: /First rung/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /unterminated/ })).toBeDefined()
   await ui.unmount()
 })
 
-test('vscode pane draws structured text as Code in svg mode', async ($, on) => {
+test('vscode_render=text draws vscode rungs as Text, with no Code or Svg', { options: { vscode_render: 'text' } }, async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await $.tool.call({ tool: 'mcp__l5x-tools__show_ladder', st: 'IF a THEN\n  b := 1;\nEND_IF;' } as any)
-  const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
-  expect(await ui.find({ type: 'Code', source: /END_IF/ })).toBeDefined()
-  expect(await ui.find({ type: 'Svg' })).toBeUndefined()
-  await ui.unmount()
-})
-
-test('vscode_render=text draws a vscode pane as Text, with no Code', { options: { vscode_render: 'text' } }, async ($, on) => {
-  engine(on)
-  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await $.tool.call({ tool: 'mcp__l5x-tools__show_ladder', rungs: RUNGS } as any)
-  const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
+  const ui = await drawShow($, { rungs: RUNGS }, 'vscode')
   expect(await ui.find({ type: 'Code' })).toBeUndefined()
+  expect(await ui.find({ type: 'Svg' })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: /First rung/ })).toBeDefined()
   await ui.unmount()
 })
 
-test('vscode: an unparseable rung has no Code, only the error text', { options: { vscode_render: 'code' } }, async ($, on) => {
+test('vscode: an unparseable rung has no Code or Svg, only the error text', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await $.tool.call({ tool: 'mcp__l5x-tools__show_ladder', rungs: [{ number: 0, text: '@@' }] } as any)
-  const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
+  const ui = await drawShow($, { rungs: [{ number: 0, text: '@@' }] }, 'vscode')
   expect(await ui.find({ type: 'Code' })).toBeUndefined()
+  expect(await ui.find({ type: 'Svg' })).toBeUndefined()
   expect(await ui.find({ type: 'Text', text: /@@/ })).toBeDefined()
   await ui.unmount()
 })
 
-test('vscode draws structured text as one Code', { options: { vscode_render: 'code' } }, async ($, on) => {
+test('vscode draws structured text as one Code, in svg and code modes', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  await $.tool.call({ tool: 'mcp__l5x-tools__show_ladder', st: 'IF a THEN\n  b := 1;\nEND_IF;' } as any)
-  const ui = await $.ui.mount({ ...PANE, surface: 'vscode' })
+  const ui = await drawShow($, { st: 'IF a THEN\n  b := 1;\nEND_IF;' }, 'vscode')
   expect(await ui.find({ type: 'Code', source: /END_IF/ })).toBeDefined()
+  expect(await ui.find({ type: 'Svg' })).toBeUndefined()
   await ui.unmount()
-  const term = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const term = await $.ui.mount({ ...RESULT('toolu_show', SHOW), surface: 'terminal' })
   expect(await term.find({ type: 'Code' })).toBeUndefined()
   await term.unmount()
+})
+
+test('start_line (0-based, as get_routine_logic) draws ST with Studio numbers: terminal gutter and vscode Code', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const st = 'IF a THEN\n  b := 1;\nEND_IF;'
+  const dflt = await drawShow($, { st }, 'terminal', 'toolu_dflt')
+  expect(await dflt.find({ type: 'Text', text: /^1 IF/ })).toBeDefined()
+  await dflt.unmount()
+  const term = await drawShow($, { st, start_line: 97 }, 'terminal')
+  expect(await term.find({ type: 'Text', text: /^100 END_IF/ })).toBeDefined()
+  expect(await term.find({ type: 'Text', text: /^ 98 IF/ })).toBeDefined()
+  await term.unmount()
+  const vs = await $.ui.mount({ ...RESULT('toolu_show', SHOW), surface: 'vscode' })
+  expect(await vs.find({ type: 'Code', startLine: 98 })).toBeDefined()
+  await vs.unmount()
 })
 
 test('vscode draws an inline rung as Svg by default, with no Code', { options: { inline_routine_reads: true } }, async ($, on) => {
@@ -504,7 +503,7 @@ test('vscode draws an inline rung as Svg by default, with no Code', { options: {
   await ui.unmount()
 })
 
-test('by default routine reads fall through to the engine but still fill the pane', async ($, on) => {
+test('by default routine reads fall through to the engine', async ($, on) => {
   engine(on)
   on('ui.render', ($: any, e: any) => {
     const { Text } = $.ui.resolve(e)
@@ -525,13 +524,7 @@ test('by default routine reads fall through to the engine but still fill the pan
   expect(await group.find({ type: 'Text', text: /engine drew it/ })).toBeDefined()
   expect(await group.find({ type: 'Text', text: /startBtn/ })).toBeUndefined()
   await group.unmount()
-  const pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await pane.find({ type: 'Text', text: /Main \/ Logic/ })).toBeDefined()
-  expect(await pane.find({ type: 'Text', text: /startBtn/ })).toBeDefined()
-  await pane.unmount()
 })
-
-const SHOW = 'mcp__l5x-tools__show_ladder'
 
 // Mock get_routine_logic with `payload` (or an error); returns the calls the mock saw.
 function mockRoutine(on: any, payload: string, isError = false) {
@@ -547,7 +540,7 @@ test('show_ladder with routine reads it, draws it, and does not echo the rungs',
   engine(on)
   const s = mockRoutine(on, L5X_PAYLOAD)
   await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
-  const r = await $.tool.call({ tool: SHOW, routine: 'Logic', program: 'Main', start_rung: 3, path: '/p.L5X' } as any)
+  const r = await $.tool.call({ tool: SHOW, tool_use_id: 'toolu_show', routine: 'Logic', program: 'Main', start_rung: 3, path: '/p.L5X' } as any)
   const text = JSON.stringify(r)
   console.log('show routine result:', text)
   const read = s.reads.find(c => c.tool.endsWith('__get_routine_logic'))
@@ -560,10 +553,24 @@ test('show_ladder with routine reads it, draws it, and does not echo the rungs',
   expect(text.includes('Drew 1 rung of Main / Logic inline in the transcript')).toBe(true)
   expect(text.includes('startBtn')).toBe(false)
   expect(text.includes('Truncated')).toBe(false)
-  // the tool_use_id of show_ladder itself is not observable from a test; the pane shows the routine
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(text.includes('/ladder')).toBe(false)
+  const ui = await $.ui.mount({ ...RESULT('toolu_show', SHOW), surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /Main \/ Logic/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /startBtn/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('show_ladder with routine draws ST at Studio line numbers (L5X line 50 as 51)', async ($, on) => {
+  engine(on)
+  mockRoutine(on, JSON.stringify({
+    file: 'p.L5X', container: { kind: 'program', name: 'Main' }, routine: 'Logic', type: 'ST', detail: 'logic',
+    total_lines: 60, lines: [{ number: 50, text: 'IF a THEN' }, { number: 51, text: 'END_IF;' }],
+  }))
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const ui = await drawShow($, { routine: 'Logic', program: 'Main' }, 'terminal')
+  expect(await ui.find({ type: 'Text', text: /^51 IF a THEN/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^52 END_IF/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /lines 51–52 of 60/ })).toBeDefined()
   await ui.unmount()
 })
 

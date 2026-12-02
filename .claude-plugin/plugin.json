@@ -43,10 +43,16 @@
       "description": "How VS Code draws ladder rungs. \"svg\" (default): rungs as vector images, aligned whatever the font. \"code\": monospace code blocks. \"text\": styled text, as on the terminal (misaligned in VS Code today).",
       "default": "svg"
     },
+    "ladder_density": {
+      "type": "string",
+      "title": "Ladder density",
+      "description": "\"normal\" or \"compact\". Compact draws rungs narrower: short operand labels in instruction boxes, descriptions wrapped at 16 characters and limited to 2 lines (normal: 20 and 3), and tighter boxes.",
+      "default": "normal"
+    },
     "inline_routine_reads": {
       "type": "boolean",
       "title": "Draw every routine read inline",
-      "description": "Also draw the logic of every get_routine_logic call inline in the conversation. Off: only show_ladder draws inline; routine reads still update the /ladder pane.",
+      "description": "Also draw the logic of every get_routine_logic call inline in the conversation. Off: only show_ladder draws inline.",
       "default": false
     }
   },
