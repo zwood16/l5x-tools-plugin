@@ -1,6 +1,8 @@
 // Converts the rung character grid (Line[]) into an SVG: box-drawing characters become line geometry, everything
 // else becomes text runs pinned to the cell grid, so the result does not depend on the viewer's font.
 
+import { DEFAULT_PALETTE, svgCss } from '../palette'
+import type { Palette } from '../palette'
 import type { Line, Style } from './layout'
 
 export type SvgOpts = {
@@ -8,9 +10,10 @@ export type SvgOpts = {
   cellH: number
   fontSize: number
   strokeWidth: number
+  palette: Palette
 }
 
-const DEFAULTS: SvgOpts = { cellW: 8.4, cellH: 18, fontSize: 14, strokeWidth: 1.25 }
+const DEFAULTS: SvgOpts = { cellW: 8.4, cellH: 18, fontSize: 14, strokeWidth: 1.25, palette: DEFAULT_PALETTE }
 const FONT = "ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace"
 
 type Arm = 's' | 'd' // solid | dashed
@@ -36,18 +39,6 @@ const BOX: Record<string, Arms> = {
   '┊': { u: 'd', d: 'd' },
   '╎': { u: 'd', d: 'd' },
 }
-
-const STYLE_CSS = [
-  // fill colours text, stroke colours lines; text gets no stroke (a stroke would thicken every glyph)
-  '.wire,.symbol,.plain{fill:#d4d4d4;stroke:#d4d4d4}',
-  '.mnemonic{fill:#d4d4d4;stroke:#d4d4d4;font-weight:bold}',
-  '.operand,.literal{fill:#ff8c1a;stroke:#ff8c1a}',
-  '.comment{fill:#3fbf3f;stroke:#3fbf3f}',
-  '.error{fill:#ff5555;stroke:#ff5555}',
-  '.desc,.rungNo{fill:#d4d4d4;stroke:#d4d4d4;opacity:0.6}',
-  '@media (prefers-color-scheme: light){.wire,.symbol,.plain,.mnemonic,.desc,.rungNo{fill:#1f1f1f;stroke:#1f1f1f}}',
-  'text[class]{stroke:none}', // outranks the class rules above
-].join('')
 
 const num = (n: number): string => String(Math.round(n * 100) / 100)
 
@@ -145,7 +136,7 @@ export function linesToSvg(lines: Line[], opts: Partial<SvgOpts> = {}): { svg: s
     }
   }
 
-  const css = `text{font-family:${FONT};font-size:${o.fontSize}px;white-space:pre}line{stroke-width:${o.strokeWidth};stroke-linecap:butt}${STYLE_CSS}`
+  const css = `text{font-family:${FONT};font-size:${o.fontSize}px;white-space:pre}line{stroke-width:${o.strokeWidth};stroke-linecap:butt}${svgCss(o.palette)}`
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
     `<style>${css}</style>${lineEls.join('')}${texts.join('')}</svg>`

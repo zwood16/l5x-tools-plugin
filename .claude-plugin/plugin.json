@@ -62,6 +62,84 @@
       "title": "Draw every routine read inline",
       "description": "Also draw the logic of every get_routine_logic call inline in the conversation. Off: only show_ladder draws inline.",
       "default": false
+    },
+    "color_wire": {
+      "type": "string",
+      "title": "Color: wires and symbols",
+      "description": "Color of the ladder wires, contact and coil symbols and other plain ladder text. Hex (#rrggbb or #rgb) or one of: black, red, green, yellow, blue, magenta, cyan, white, gray, grey. Empty: the default text color (terminal default, or the theme foreground in VS Code and Desktop SVG).",
+      "default": ""
+    },
+    "color_mnemonic": {
+      "type": "string",
+      "title": "Color: instruction names",
+      "description": "Color of instruction names (shown bold). Hex (#rrggbb or #rgb) or one of: black, red, green, yellow, blue, magenta, cyan, white, gray, grey. Empty: same as wires and symbols.",
+      "default": ""
+    },
+    "color_operand": {
+      "type": "string",
+      "title": "Color: operands",
+      "description": "Color of tag operands. Hex (#rrggbb or #rgb) or one of: black, red, green, yellow, blue, magenta, cyan, white, gray, grey. Empty: the default (#ff8c1a).",
+      "default": "#ff8c1a"
+    },
+    "color_literal": {
+      "type": "string",
+      "title": "Color: literals",
+      "description": "Color of numeric literals. Hex (#rrggbb or #rgb) or one of: black, red, green, yellow, blue, magenta, cyan, white, gray, grey. Empty: the default (#ff8c1a).",
+      "default": "#ff8c1a"
+    },
+    "color_description": {
+      "type": "string",
+      "title": "Color: descriptions",
+      "description": "Color of the tag descriptions above instructions. Hex (#rrggbb or #rgb) or one of: black, red, green, yellow, blue, magenta, cyan, white, gray, grey. Empty: dimmed text.",
+      "default": ""
+    },
+    "color_rung_comment": {
+      "type": "string",
+      "title": "Color: rung comments",
+      "description": "Color of rung comments. Hex (#rrggbb or #rgb) or one of: black, red, green, yellow, blue, magenta, cyan, white, gray, grey. Empty: the default (#3fbf3f).",
+      "default": "#3fbf3f"
+    },
+    "color_rung_number": {
+      "type": "string",
+      "title": "Color: rung numbers",
+      "description": "Color of rung numbers. Hex (#rrggbb or #rgb) or one of: black, red, green, yellow, blue, magenta, cyan, white, gray, grey. Empty: dimmed text.",
+      "default": ""
+    },
+    "color_error": {
+      "type": "string",
+      "title": "Color: errors",
+      "description": "Color of rung errors. Hex (#rrggbb or #rgb) or one of: black, red, green, yellow, blue, magenta, cyan, white, gray, grey. Empty: the default (#ff5555).",
+      "default": "#ff5555"
+    },
+    "color_st_keyword": {
+      "type": "string",
+      "title": "Color: ST keywords",
+      "description": "Color of structured text keywords (bold). Hex (#rrggbb or #rgb) or one of: black, red, green, yellow, blue, magenta, cyan, white, gray, grey. Empty: the default (#569cd6). Not used in VS Code, where ST is a plain code block.",
+      "default": "#569cd6"
+    },
+    "color_st_comment": {
+      "type": "string",
+      "title": "Color: ST comments",
+      "description": "Color of structured text comments. Hex (#rrggbb or #rgb) or one of: black, red, green, yellow, blue, magenta, cyan, white, gray, grey. Empty: the default (#3fbf3f). Not used in VS Code, where ST is a plain code block.",
+      "default": "#3fbf3f"
+    },
+    "color_st_string": {
+      "type": "string",
+      "title": "Color: ST strings",
+      "description": "Color of structured text string literals. Hex (#rrggbb or #rgb) or one of: black, red, green, yellow, blue, magenta, cyan, white, gray, grey. Empty: the default (#ce9178). Not used in VS Code, where ST is a plain code block.",
+      "default": "#ce9178"
+    },
+    "color_st_number": {
+      "type": "string",
+      "title": "Color: ST numbers",
+      "description": "Color of structured text numbers. Hex (#rrggbb or #rgb) or one of: black, red, green, yellow, blue, magenta, cyan, white, gray, grey. Empty: the default (#b5cea8). Not used in VS Code, where ST is a plain code block.",
+      "default": "#b5cea8"
+    },
+    "color_st_call": {
+      "type": "string",
+      "title": "Color: ST calls",
+      "description": "Color of structured text function and instruction calls. Hex (#rrggbb or #rgb) or one of: black, red, green, yellow, blue, magenta, cyan, white, gray, grey. Empty: the default (#dcdcaa). Not used in VS Code, where ST is a plain code block.",
+      "default": "#dcdcaa"
     }
   },
   "mcpServers": {

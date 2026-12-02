@@ -54,6 +54,30 @@ Set these in the plugin's configuration menu (`/config`, or `/plugin` and choose
 
 The bundled server is always recognised. If you have your own `l5x-mcp` server registered as well, both may run. The viewer will accept either.
 
+### Colors
+
+Every ladder and structured text (ST) color is an option (set them in `/config`). Each takes a hex color (`#rrggbb` or `#rgb`) or one of `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white`, `gray`, `grey`; empty uses the default, and an invalid value is ignored (Claude is told in `show_ladder`'s result).
+
+| Option                | Default   | Colors                                                   |
+| --------------------- | --------- | -------------------------------------------------------- |
+| `color_wire`          | (default) | Wires, symbols and plain text. Empty: the terminal's default text color, or the theme foreground in the VS Code and Desktop SVG. |
+| `color_mnemonic`      | (default) | Instruction names (bold). Empty: same as wires.          |
+| `color_operand`       | `#ff8c1a` | Tag operands.                                            |
+| `color_literal`       | `#ff8c1a` | Numeric literals.                                        |
+| `color_description`   | (dimmed)  | Tag descriptions above instructions.                     |
+| `color_rung_comment`  | `#3fbf3f` | Rung comments.                                           |
+| `color_rung_number`   | (dimmed)  | Rung numbers.                                            |
+| `color_error`         | `#ff5555` | Rung errors.                                             |
+| `color_st_keyword`    | `#569cd6` | ST keywords (bold).                                      |
+| `color_st_comment`    | `#3fbf3f` | ST comments.                                             |
+| `color_st_string`     | `#ce9178` | ST strings.                                              |
+| `color_st_number`     | `#b5cea8` | ST numbers.                                              |
+| `color_st_call`       | `#dcdcaa` | ST calls.                                                |
+
+- In the SVG, an empty `color_wire` follows the theme (light or dark). A color you set applies to both light and dark themes, so pick one that reads on both.
+- Descriptions and rung numbers are dimmed when empty; set a color to draw them at full strength.
+- In VS Code, ST is drawn as a plain code block, so the ST colors do not apply there.
+
 ## MCP Server
 
 The bundled server is [`l5x-mcp`](https://github.com/zwood16/l5x-mcp). Its README lists the read and write tools and explains how editing works. In short:
