@@ -37,10 +37,7 @@ export type LadderView =
 declare module 'claude-code' {
   interface PluginState {
     'l5x-tools': {
-      view: Shaped<LadderView | null>
-      page: Shaped<number>
       calls: Shaped<{ id: string; view: LadderView }[]>
-      density: Shaped<LadderDensity>
     }
   }
 }

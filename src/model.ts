@@ -1,4 +1,4 @@
-// Pure helpers: build a pane view from tool output or the show_ladder input.
+// Pure helpers: build a ladder view from tool output or the show_ladder input.
 
 import { parseRung } from './rll/parse'
 import { isKnown } from './rll/catalog'
@@ -54,11 +54,13 @@ export function viewFromRoutineLogic(data: unknown): LadderView | null {
     return { kind: 'rll', title, source, rungs, operands, note }
   }
 
-  if (Array.isArray(data.lines)) {
+  // FBD and SFC routines also come back as `lines` (a text rendering); only ST is drawn.
+  if (Array.isArray(data.lines) && (data.type === undefined || data.type === 'ST')) {
     const lines: { number: number; text: string }[] = []
     for (const l of data.lines) {
       if (isObj(l) && typeof l.text === 'string') {
-        lines.push({ number: typeof l.number === 'number' ? l.number : lines.length + 1, text: l.text })
+        // get_routine_logic numbers ST lines from 0 (as the L5X does); Studio 5000's editor numbers them from 1.
+        lines.push({ number: typeof l.number === 'number' ? l.number + 1 : lines.length + 1, text: l.text })
       }
     }
     if (lines.length === 0) return null
@@ -77,16 +79,26 @@ export function proposeView(input: unknown): ProposeResult {
   if (!isObj(input)) return { ok: false, message: 'show_ladder: input must be an object.' }
   const hasRungs = Array.isArray(input.rungs) && input.rungs.length > 0
   const hasSt = typeof input.st === 'string' && input.st !== ''
-  if (hasRungs === hasSt) return { ok: false, message: 'show_ladder: give exactly one of "rungs" or "st".' }
+  const hasRoutine = typeof input.routine === 'string' && input.routine !== ''
+  if (Number(hasRungs) + Number(hasSt) + Number(hasRoutine) !== 1) {
+    return { ok: false, message: 'show_ladder: give exactly one of "rungs", "st" or "routine".' }
+  }
+  if (hasRoutine) return { ok: false, message: 'show_ladder: "routine" is resolved by the plugin, not by proposeView.' }
+  // start_line is checked only with st; with rungs or routine it is ignored.
   const title = typeof input.title === 'string' && input.title !== '' ? input.title : 'Proposed'
 
   if (hasSt) {
-    const lines = (input.st as string).replace(/\r\n?/g, '\n').split('\n').map((text, i) => ({ number: i + 1, text }))
+    // start_line is the get_routine_logic (0-based) number of the first line; lines are drawn as Studio numbers them.
+    const first = input.start_line === undefined ? 0 : input.start_line
+    if (typeof first !== 'number' || !Number.isInteger(first) || first < 0) {
+      return { ok: false, message: 'show_ladder: "start_line" must be an integer of 0 or more (the get_routine_logic number of the first line of "st").' }
+    }
+    const lines = (input.st as string).replace(/\r\n?/g, '\n').split('\n').map((text, i) => ({ number: first + 1 + i, text }))
     return {
       ok: true,
       view: { kind: 'st', title, source: 'proposed', lines },
       unknown: [],
-      message: `Drew ${lines.length} line${lines.length === 1 ? '' : 's'} of structured text inline in the transcript (also in the /ladder pane).`,
+      message: `Drew ${lines.length} line${lines.length === 1 ? '' : 's'} of structured text inline in the transcript.`,
     }
   }
 
@@ -105,7 +117,7 @@ export function proposeView(input: unknown): ProposeResult {
   })
   const operands = isObj(input.operands) ? (input.operands as LadderOperands) : undefined
   const aoiDefs = isObj(input.aoiDefs) ? (input.aoiDefs as LadderAoiDefs) : undefined
-  let message = `Drew ${rungs.length} rung${rungs.length === 1 ? '' : 's'} inline in the transcript (also in the /ladder pane).`
+  let message = `Drew ${rungs.length} rung${rungs.length === 1 ? '' : 's'} inline in the transcript.`
   if (problems.length > 0) {
     message += ` ${problems.length} failed to parse (drawn as errors; fix the rung text and call show_ladder again):\n` + problems.join('\n')
   }

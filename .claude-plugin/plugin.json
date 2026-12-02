@@ -1,6 +1,6 @@
 {
   "name": "l5x-tools",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Studio 5000 L5X tools: the L5X MCP server plus a ladder/structured-text viewer",
   "author": {
     "name": "Zac Wood",
@@ -36,17 +36,117 @@
       "title": "VS Code inline ladder width (columns)",
       "description": "VS Code reports the chat width only once, so inline rungs may not use the full panel. Set a width in code-font columns (40 or more, e.g. 140 for a wide chat panel). 0 uses the reported width.",
       "default": 0
+    },
+    "ladder_render_vscode": {
+      "type": "string",
+      "title": "VS Code ladder rendering",
+      "description": "How VS Code draws ladder rungs. \"svg\" (default): vector images that scale to the panel. \"code\": monospace code blocks. \"text\": styled text, misaligned in VS Code's proportional font today.",
+      "options": ["svg", "code", "text"],
+      "default": "svg"
+    },
+    "ladder_render_desktop": {
+      "type": "string",
+      "title": "Claude Desktop ladder rendering",
+      "description": "How Claude Desktop draws ladder rungs. \"svg\" (default): vector images that scale to the chat column. \"code\": monospace code blocks. \"text\": styled monospace text laid out at the width Desktop reports when drawing, so it can be cut off if the chat column narrows afterwards.",
+      "options": ["svg", "code", "text"],
+      "default": "svg"
+    },
+    "ladder_density": {
+      "type": "string",
+      "title": "Ladder density",
+      "description": "\"normal\" or \"compact\". Compact draws rungs narrower: short operand labels in instruction boxes, descriptions wrapped at 16 characters and limited to 2 lines (normal: 20 and 3), and tighter boxes.",
+      "default": "normal"
+    },
+    "inline_routine_reads": {
+      "type": "boolean",
+      "title": "Draw every routine read inline",
+      "description": "Also draw the logic of every get_routine_logic call inline in the conversation. Off: only show_ladder draws inline.",
+      "default": false
+    },
+    "color_wire": {
+      "type": "string",
+      "title": "Color: wires and symbols",
+      "description": "Color of the ladder wires, contact and coil symbols and other plain ladder text. Hex (#rrggbb or #rgb) or one of: black, red, green, yellow, blue, magenta, cyan, white, gray, grey. Empty: the default text color (terminal default, or the theme foreground in VS Code and Desktop SVG).",
+      "default": ""
+    },
+    "color_mnemonic": {
+      "type": "string",
+      "title": "Color: instruction names",
+      "description": "Color of instruction names (shown bold). Hex (#rrggbb or #rgb) or one of: black, red, green, yellow, blue, magenta, cyan, white, gray, grey. Empty: same as wires and symbols.",
+      "default": ""
+    },
+    "color_operand": {
+      "type": "string",
+      "title": "Color: operands",
+      "description": "Color of tag operands. Hex (#rrggbb or #rgb) or one of: black, red, green, yellow, blue, magenta, cyan, white, gray, grey. Empty: the default (#ff8c1a).",
+      "default": "#ff8c1a"
+    },
+    "color_literal": {
+      "type": "string",
+      "title": "Color: literals",
+      "description": "Color of numeric literals. Hex (#rrggbb or #rgb) or one of: black, red, green, yellow, blue, magenta, cyan, white, gray, grey. Empty: the default (#ff8c1a).",
+      "default": "#ff8c1a"
+    },
+    "color_description": {
+      "type": "string",
+      "title": "Color: descriptions",
+      "description": "Color of the tag descriptions above instructions. Hex (#rrggbb or #rgb) or one of: black, red, green, yellow, blue, magenta, cyan, white, gray, grey. Empty: dimmed text.",
+      "default": ""
+    },
+    "color_rung_comment": {
+      "type": "string",
+      "title": "Color: rung comments",
+      "description": "Color of rung comments. Hex (#rrggbb or #rgb) or one of: black, red, green, yellow, blue, magenta, cyan, white, gray, grey. Empty: the default (#3fbf3f).",
+      "default": "#3fbf3f"
+    },
+    "color_rung_number": {
+      "type": "string",
+      "title": "Color: rung numbers",
+      "description": "Color of rung numbers. Hex (#rrggbb or #rgb) or one of: black, red, green, yellow, blue, magenta, cyan, white, gray, grey. Empty: dimmed text.",
+      "default": ""
+    },
+    "color_error": {
+      "type": "string",
+      "title": "Color: errors",
+      "description": "Color of rung errors. Hex (#rrggbb or #rgb) or one of: black, red, green, yellow, blue, magenta, cyan, white, gray, grey. Empty: the default (#ff5555).",
+      "default": "#ff5555"
+    },
+    "color_st_keyword": {
+      "type": "string",
+      "title": "Color: ST keywords",
+      "description": "Color of structured text keywords (bold). Hex (#rrggbb or #rgb) or one of: black, red, green, yellow, blue, magenta, cyan, white, gray, grey. Empty: the default (#569cd6). Not used in VS Code, where ST is a plain code block.",
+      "default": "#569cd6"
+    },
+    "color_st_comment": {
+      "type": "string",
+      "title": "Color: ST comments",
+      "description": "Color of structured text comments. Hex (#rrggbb or #rgb) or one of: black, red, green, yellow, blue, magenta, cyan, white, gray, grey. Empty: the default (#3fbf3f). Not used in VS Code, where ST is a plain code block.",
+      "default": "#3fbf3f"
+    },
+    "color_st_string": {
+      "type": "string",
+      "title": "Color: ST strings",
+      "description": "Color of structured text string literals. Hex (#rrggbb or #rgb) or one of: black, red, green, yellow, blue, magenta, cyan, white, gray, grey. Empty: the default (#ce9178). Not used in VS Code, where ST is a plain code block.",
+      "default": "#ce9178"
+    },
+    "color_st_number": {
+      "type": "string",
+      "title": "Color: ST numbers",
+      "description": "Color of structured text numbers. Hex (#rrggbb or #rgb) or one of: black, red, green, yellow, blue, magenta, cyan, white, gray, grey. Empty: the default (#b5cea8). Not used in VS Code, where ST is a plain code block.",
+      "default": "#b5cea8"
+    },
+    "color_st_call": {
+      "type": "string",
+      "title": "Color: ST calls",
+      "description": "Color of structured text function and instruction calls. Hex (#rrggbb or #rgb) or one of: black, red, green, yellow, blue, magenta, cyan, white, gray, grey. Empty: the default (#dcdcaa). Not used in VS Code, where ST is a plain code block.",
+      "default": "#dcdcaa"
     }
   },
   "mcpServers": {
     "l5x": {
       "command": "uvx",
       "args": [
-        "--from",
-        "https://github.com/zwood16/l5x-mcp/releases/download/v0.3.0/l5x_mcp-0.3.0-py3-none-any.whl",
-        "--with",
-        "https://github.com/zwood16/py_l5x/releases/download/v0.5.0/py_l5x-0.5.0-py3-none-any.whl",
-        "l5x-mcp"
+        "l5x-mcp@0.4.2"
       ],
       "env": {
         "L5X_MCP_ROOT": "${CLAUDE_PROJECT_DIR}",
