@@ -5,7 +5,7 @@
 - **The [L5X MCP server](https://github.com/zwood16/l5x-mcp)** (`l5x-mcp`).
     - Claude can explore tasks, programs, routines, tags, UDTs, AOIs and I/O modules, read logic, and find cross-references without reading the large raw XML.
     - It can also edit projects and create L5X import files for individual routines, programs, etc. These are always written to a new `.L5X` file.
-- **A ladder and structured text viewer.** Ladder logic (RLL) and structured text (ST) are drawn the way Studio 5000 shows them, inline in the conversation and in a `/ladder` pane.
+- **A ladder and structured text viewer.** Ladder logic (RLL) and structured text (ST) are drawn the way Studio 5000 shows them, inline in the conversation.
 - **An optional [Studio Clipboard Converter](#studio-clipboard-converter-optional)**, a Windows PowerShell listener that lets you paste ladder logic rungs copied from the viewer straight into Studio 5000.
 
 > [!NOTE]
@@ -45,8 +45,11 @@ Set these in the plugin's configuration menu (`/config`, or `/plugin` and choose
 | Option                  | Default | Meaning                                                                                                                                                                                                                                                           |
 | ----------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `read_only`             | off     | Expose only the L5X read tools, with no edits and no component-file writes.                                                                                                                                                                                       |
-| `inline_routine_reads`  | off     | Draw every routine the server reads (`get_routine_logic`) inline in the conversation. When off, rungs are only drawn inline when Claude calls `show_ladder`. Routine reads update the `/ladder` pane either way.                                                  |
-| `vscode_inline_columns` | `0`     | Width, in code-font columns, of rungs drawn inline in the VS Code extension. `0` uses the reported width. See [VS Code](#vs-code).                                                                                                                                |
+| `inline_routine_reads`  | off     | Draw every routine the server reads (`get_routine_logic`) inline in the conversation. When off, rungs are only drawn inline when Claude calls `show_ladder`.                                                  |
+| `ladder_density`        | `normal` | `normal` or `compact`. Compact draws rungs narrower: short operand labels in instruction boxes, descriptions wrapped at 16 characters and limited to 2 lines (normal: 20 and 3), and tighter boxes. |
+| `ladder_render_vscode`  | `svg`   | How VS Code draws rungs: `svg` (vector images, scaled to the panel), `code` (monospace code blocks) or `text` (styled text, misaligned in VS Code's proportional font). Pick it in `/config`. See [VS Code and Desktop](#vs-code-and-claude-desktop). |
+| `ladder_render_desktop` | `svg`   | How Claude Desktop draws rungs: `svg` (vector images, scaled to the chat column), `code` (monospace code blocks) or `text` (styled monospace text, laid out at the width Desktop reports when drawing, so it can be cut off if the chat column narrows afterwards). Pick it in `/config`. |
+| `vscode_inline_columns` | `0`     | Width, in code-font columns, of rungs drawn inline in the VS Code extension. `0` uses the reported width. See [VS Code](#vs-code-and-claude-desktop).                                                                                                                                |
 | `l5xServer`             | `l5x`   | Only needed if you registered an L5X MCP server yourself (see `claude mcp list`) under another name. The viewer also accepts that server's tools. Characters other than letters, digits, `_` and `-` are replaced by `_`, as Claude Code does for MCP tool names. |
 
 The bundled server is always recognised. If you have your own `l5x-mcp` server registered as well, both may run. The viewer will accept either.
@@ -60,10 +63,9 @@ The bundled server is [`l5x-mcp`](https://github.com/zwood16/l5x-mcp). Its READM
 
 ## The Viewer
 
-| Command / tool | Description                                                                                                                                                                                                                                                                                                       |
+| Tool           | Description                                                                                                                                                                                                                                                                                                       |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/ladder`      | Open a side pane with the most recent routine read or proposed rungs, paged for long routines.                                                                                                                                                                                                                    |
-| `show_ladder`  | A tool Claude calls to show rungs or structured text it proposes, before writing them. Rung text that does not parse is reported back to Claude. To show existing logic, Claude passes `routine` (with `program` or `aoi`, and optionally `start_rung`, `end_rung` and `path`) and the plugin reads and draws it. |
+| `show_ladder`  | A tool Claude calls to show rungs or structured text it proposes, before writing them. For structured text that replaces part of an existing routine, Claude passes `start_line` (the `get_routine_logic` number of the first line, default 0) so the drawing carries the routine's real line numbers. Rung text that does not parse is reported back to Claude. To show existing logic, Claude passes `routine` (with `program` or `aoi`, and optionally `start_rung`, `end_rung` and `path`) and the plugin reads and draws it. |
 
 How rungs are drawn:
 
@@ -71,17 +73,17 @@ How rungs are drawn:
 - **Add-On Instructions:** AOIs are drawn with their real parameters, using `list_aois` and `get_aoi`. Source-protected AOIs are drawn with their parameters; source-protected routines can't be shown because their logic is encoded.
 - **Descriptions and values:** descriptions fall back to the data type's description when the tag has none. Timer and counter `?` Preset/Accum show values when Claude reads the routine with `include_values`. These are offline snapshot values from the export, not live values.
 - **Errors:** a rung that does not parse, or that uses an instruction the project does not know, is drawn in red with a `✗` and the reason under it.
-- **Structured text:** shown with syntax colouring.
+- **Structured text:** shown with syntax colouring. Line numbers are drawn as Studio 5000's editor shows them, counting from 1. The L5X and `l5x-mcp` count ST lines from 0, so the viewer adds 1 (a routine's line 50 is drawn as 51; `start_line` is the 0-based number). Rung numbers are unchanged, as Studio numbers rungs from 0.
 - **Copy:** every rung has a `Copy rung N` button, and the header has `Copy all`. They copy the rung text in L5X neutral form. Studio 5000 won't paste that as rungs on its own; see [Studio Clipboard Converter](#studio-clipboard-converter-optional).
-- **Compact:** the `Compact` / `Normal` button in the header switches to a narrower layout (short operand labels, shorter descriptions). The choice is remembered.
+- **Compact:** set `ladder_density` to `compact` for a narrower layout (short operand labels, shorter descriptions).
 
 Operand labels and pins were checked against the Studio 5000 v38 help. The placement of outputs at the right rail is a best guess for the less common instructions.
 
-### VS Code
+### VS Code and Claude Desktop
 
-The VS Code extension does not draw a monospace font for styled text, so there each rung's diagram is drawn in a code block (comments stay green above it, errors red below), and structured text is a plain code block. Operand colouring inside the diagram is not shown.
+The VS Code extension does not draw a monospace font for styled text, and Claude Desktop cuts wide text lines at the chat column. So by default (`ladder_render_vscode` and `ladder_render_desktop` = `svg`) each rung's diagram is drawn as a vector image on both, with the same colours as the terminal (comments stay green above it, errors red below). Structured text is a plain code block in VS Code and styled text on Desktop. Set the option for your surface to `code` to draw rungs as code blocks instead (operand colouring is not shown), or `text` for styled text (misaligned in VS Code today).
 
-VS Code reports the chat width only once, so inline rungs may not fill a wide chat panel. Set `vscode_inline_columns` (40 or more, for example 140) to use the room. The `/ladder` pane follows its own width and needs no setting.
+VS Code reports the chat width only once, so inline rungs may not fill a wide chat panel. Set `vscode_inline_columns` (40 or more, for example 140) to use the room.
 
 ## Studio Clipboard Converter (Optional)
 
@@ -134,7 +136,7 @@ claude --plugin-dir .
 
 Saving a file reloads the hooks module.
 
-- `hooks/register.tsx`: hooks, the `/ladder` pane and the `show_ladder` tool.
+- `hooks/register.tsx`: hooks, inline drawing and the `show_ladder` tool.
 - `src/rll/`: rung parser, instruction catalog and layout.
 - `src/st/`: structured text highlighter.
 - `src/model.ts`: the shared model.

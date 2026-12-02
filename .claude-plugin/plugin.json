@@ -37,16 +37,30 @@
       "description": "VS Code reports the chat width only once, so inline rungs may not use the full panel. Set a width in code-font columns (40 or more, e.g. 140 for a wide chat panel). 0 uses the reported width.",
       "default": 0
     },
-    "vscode_code_blocks": {
-      "type": "boolean",
-      "title": "VS Code: draw ladder as code blocks",
-      "description": "Workaround for VS Code drawing monospace text in a proportional font. Turn off to draw rungs and structured text as styled text, the same as the terminal.",
-      "default": true
+    "ladder_render_vscode": {
+      "type": "string",
+      "title": "VS Code ladder rendering",
+      "description": "How VS Code draws ladder rungs. \"svg\" (default): vector images that scale to the panel. \"code\": monospace code blocks. \"text\": styled text, misaligned in VS Code's proportional font today.",
+      "options": ["svg", "code", "text"],
+      "default": "svg"
+    },
+    "ladder_render_desktop": {
+      "type": "string",
+      "title": "Claude Desktop ladder rendering",
+      "description": "How Claude Desktop draws ladder rungs. \"svg\" (default): vector images that scale to the chat column. \"code\": monospace code blocks. \"text\": styled monospace text laid out at the width Desktop reports when drawing, so it can be cut off if the chat column narrows afterwards.",
+      "options": ["svg", "code", "text"],
+      "default": "svg"
+    },
+    "ladder_density": {
+      "type": "string",
+      "title": "Ladder density",
+      "description": "\"normal\" or \"compact\". Compact draws rungs narrower: short operand labels in instruction boxes, descriptions wrapped at 16 characters and limited to 2 lines (normal: 20 and 3), and tighter boxes.",
+      "default": "normal"
     },
     "inline_routine_reads": {
       "type": "boolean",
       "title": "Draw every routine read inline",
-      "description": "Also draw the logic of every get_routine_logic call inline in the conversation. Off: only show_ladder draws inline; routine reads still update the /ladder pane.",
+      "description": "Also draw the logic of every get_routine_logic call inline in the conversation. Off: only show_ladder draws inline.",
       "default": false
     }
   },
@@ -54,7 +68,7 @@
     "l5x": {
       "command": "uvx",
       "args": [
-        "l5x-mcp@0.4.0"
+        "l5x-mcp@0.4.2"
       ],
       "env": {
         "L5X_MCP_ROOT": "${CLAUDE_PROJECT_DIR}",
