@@ -60,7 +60,7 @@
     "l5x": {
       "command": "uvx",
       "args": [
-        "l5x-mcp@0.4.0"
+        "l5x-mcp@0.4.2"
       ],
       "env": {
         "L5X_MCP_ROOT": "${CLAUDE_PROJECT_DIR}",
