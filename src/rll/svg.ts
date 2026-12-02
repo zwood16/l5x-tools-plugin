@@ -99,7 +99,7 @@ export function linesToSvg(lines: Line[], opts: Partial<SvgOpts> = {}): { svg: s
     return `<path class="symbol" d="M${num(e)} ${num(cy - h)}A${num(rx)} ${num(h)} 0 0 ${left ? 0 : 1} ${num(e)} ${num(cy + h)}"/>`
   }
   // Draws the shape for a symbol run of cells x0..x1 in row y; false when the run is not a known symbol.
-  const drawSymbol = (y: number, x0: number, x1: number, text: string): boolean => {
+  const drawSymbol = (y: number, x0: number, x1: number, text: string, pinOnly = false): boolean => {
     const cy = y * cellH + cellH / 2
     const cl = x0 * cellW + cellW / 2 // centre of the first cell
     const cr = x1 * cellW + cellW / 2 // centre of the last cell
@@ -114,6 +114,21 @@ export function linesToSvg(lines: Line[], opts: Partial<SvgOpts> = {}): { svg: s
     }
     const chars = Array.from(text)
     const n = chars.length
+    // Output pin: wire leads (─) around a rounded pill; a run with no leading ─ is a coil or round tag instead.
+    const pin = /^(─+)\(([A-Za-z0-9_]+)\)(─*)$/.exec(text)
+    if (pin) {
+      const lead0 = (pin[1] as string).length
+      const name = pin[2] as string
+      const pl = (x0 + lead0) * cellW + cellW / 2 // '(' centre
+      const pr = (x1 - (pin[3] as string).length) * cellW + cellW / 2 // ')' centre
+      const h = 0.7 * cellH
+      lead(x0 * cellW, pl)
+      if ((pin[3] as string).length > 0) lead(pr, (x1 + 1) * cellW)
+      shapes.push(`<rect class="symbol" x="${num(pl)}" y="${num(cy - h / 2)}" width="${num(pr - pl)}" height="${num(h)}" rx="${num(h / 2)}"/>`)
+      label(x0 + lead0 + 1, x1 - (pin[3] as string).length, name, 0.75)
+      return true
+    }
+    if (pinOnly) return false
     if (text === '┤ ├' || text === '┤/├') {
       lead(x0 * cellW, cl)
       lead(cr, (x1 + 1) * cellW)
@@ -143,6 +158,17 @@ export function linesToSvg(lines: Line[], opts: Partial<SvgOpts> = {}): { svg: s
       label(x0 + 1, x1, chars.slice(1, -1).join(''))
       return true
     }
+    // An instruction box's top border: shade the header (mnemonic) row and separate it from the operand rows.
+    const below = grid[y + 1]
+    if (
+      n >= 3 && chars[0] === '┌' && chars[n - 1] === '┐' && below !== undefined &&
+      below[x0]?.ch === '│' && below[x1]?.ch === '│' &&
+      below.slice(x0 + 1, x1).some(c => c.style === 'mnemonic')
+    ) {
+      const sep = (y + 2) * cellH
+      shapes.push(`<rect class="hdr" x="${num(cl)}" y="${num(cy)}" width="${num(cr - cl)}" height="${num(sep - cy)}"/>`)
+      shapes.push(lineEl(cl, sep, cr, sep))
+    }
     return false
   }
 
@@ -156,7 +182,10 @@ export function linesToSvg(lines: Line[], opts: Partial<SvgOpts> = {}): { svg: s
       }
       let e = x
       while (e + 1 < cells.length && (cells[e + 1] as { style: Style }).style === 'symbol') e++
-      if (drawSymbol(y, x, e, cells.slice(x, e + 1).map(c => c.ch).join(''))) for (let k = x; k <= e; k++) skip.add(k)
+      const text = cells.slice(x, e + 1).map(c => c.ch).join('')
+      if (drawSymbol(y, x, e, text)) for (let k = x; k <= e; k++) skip.add(k)
+      // a pin run starts with the box's own ├ border, which draws as usual
+      else if (text.startsWith('├') && drawSymbol(y, x + 1, e, text.slice(1), true)) for (let k = x + 1; k <= e; k++) skip.add(k)
       x = e + 1
     }
     let run: { start: number; text: string; style: Style } | null = null

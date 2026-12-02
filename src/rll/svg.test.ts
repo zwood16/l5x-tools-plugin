@@ -150,3 +150,48 @@ test('an unknown symbol run is drawn as before', () => {
 test('shapes are not filled', () => {
   expect(linesToSvg(sym('[X]')).svg).toContain('path[class],rect[class]{fill:none}')
 })
+
+const rungSvg = (text: string, density: 'normal' | 'compact' = 'normal') => linesToSvg(renderRung({ number: 0, text }, { width: 80, density }))
+
+test('an instruction box gets a shaded header band and a separator under the mnemonic row', () => {
+  const lines = renderRung({ number: 0, text: 'TON(t,?,?);' }, { width: 80 })
+  const { svg } = linesToSvg(lines)
+  expect(count(svg, /<rect class="hdr"/g)).toBe(1)
+  // find the top border row: the line holding the box's first ┌
+  const top = lines.findIndex(l => l.some(s => s.text.includes('┌')))
+  const m = /<rect class="hdr" x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"\/>/.exec(svg)
+  expect(Number(m?.[2])).toBe(top * 18 + 9)
+  expect(Number(m?.[2]) + Number(m?.[4])).toBe((top + 2) * 18)
+  // the separator spans the same width at the band's bottom edge
+  const x = Number(m?.[1])
+  const w = Number(m?.[3])
+  expect(lineAt(svg, 'symbol')).toContainEqual([x, (top + 2) * 18, x + w, (top + 2) * 18])
+  // the band is drawn before any text
+  expect(svg.indexOf('class="hdr"')).toBeLessThan(svg.indexOf('<text'))
+})
+
+test('rungs without instruction boxes have no header band', () => {
+  expect(rungSvg('XIC(a)OTE(b);').svg).not.toContain('class="hdr"')
+})
+
+test('output pins are rounded pills on wire leads, in both densities', () => {
+  for (const density of ['normal', 'compact'] as const) {
+    const { svg } = rungSvg('TON(t,?,?);', density)
+    expect(count(svg, /<rect class="symbol"[^>]* rx="/g)).toBe(2) // (DN) and (TT)? at least the declared pins
+    expect(svg).toContain('>DN</text>')
+    expect(svg).toContain('>EN</text>')
+    const body = svg.replace(/<style>.*<\/style>/, '')
+    expect(body).not.toMatch(/>\([A-Z]+\)</)
+    expect(body).toContain('style="font-size:10.5px"')
+  }
+})
+
+test('a pin run keeps its box border, and a coil or round tag with no leads is not a pin', () => {
+  const { svg } = linesToSvg([[{ text: '├', style: 'symbol' }, { text: '─(EN)─', style: 'symbol' }, { text: '──', style: 'wire' }]])
+  // ├ draws as box geometry (u, d, r arms); the pill sits from the ( cell centre (cell 2) to the ) cell centre (cell 5)
+  expect(svg).toContain('<rect class="symbol" x="21" y="2.7" width="25.2" height="12.6" rx="6.3"/>')
+  expect(svg).toContain('>EN</text>')
+  const coil = linesToSvg([[{ text: '(JMP)', style: 'symbol' }]]).svg
+  expect(coil).toContain('<path class="symbol"')
+  expect(coil).not.toContain('rx="6.3"')
+})

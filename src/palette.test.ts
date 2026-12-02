@@ -50,7 +50,8 @@ test('css: default palette keeps the theme foreground with a light-scheme overri
   expect(css).toContain('.wire,.symbol,.plain{fill:#d4d4d4;stroke:#d4d4d4;}')
   expect(css).toContain('.operand{fill:#ff8c1a;stroke:#ff8c1a;}')
   expect(css).toContain('.desc{fill:#d4d4d4;stroke:#d4d4d4;opacity:0.6;}')
-  expect(css).toContain('@media (prefers-color-scheme: light){.wire,.symbol,.plain,.mnemonic,.desc,.rungNo{fill:#1f1f1f;stroke:#1f1f1f}}')
+  expect(css).toContain('@media (prefers-color-scheme: light){.wire,.symbol,.plain,.mnemonic,.desc,.rungNo{fill:#1f1f1f;stroke:#1f1f1f}rect.hdr{fill:#1f1f1f}}')
+  expect(css).toContain('rect.hdr{fill:#d4d4d4;stroke:none;opacity:0.12}')
   expect(css.endsWith('text[class]{stroke:none}')).toBe(true)
 })
 
@@ -71,4 +72,10 @@ test('css: a set description or rung number color is drawn at full opacity', () 
 test('css: only the unset theme-colored classes get the light override', () => {
   const css = svgCss({ ...DEFAULT_PALETTE, mnemonic: '#fff' })
   expect(css).toContain('@media (prefers-color-scheme: light){.wire,.symbol,.plain,.desc,.rungNo{')
+})
+
+test('css: the header band follows the wire color, in both schemes when it is set', () => {
+  const css = svgCss({ ...DEFAULT_PALETTE, wire: '#00aaff' })
+  expect(css).toContain('rect.hdr{fill:#00aaff;stroke:none;opacity:0.12}')
+  expect(css).not.toContain('rect.hdr{fill:#1f1f1f}')
 })
