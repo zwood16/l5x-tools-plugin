@@ -85,8 +85,109 @@ export function linesToSvg(lines: Line[], opts: Partial<SvgOpts> = {}): { svg: s
     else m.set(key, [{ a, b }])
   }
   const texts: string[] = []
+  const shapes: string[] = []
+
+  // Studio-style shapes for instruction symbols: contact, negated contact, coils, tag boxes.
+  const bar = 0.35 * cellH // half-height of contact bars
+  const coilH = 0.425 * cellH // half-height of coil arcs
+  const coilRx = 0.45 * cellW // how far a coil arc bulges
+  const lineEl = (x1: number, y1: number, x2: number, y2: number) =>
+    `<line class="symbol" x1="${num(x1)}" y1="${num(y1)}" x2="${num(x2)}" y2="${num(y2)}"/>`
+  // A half-ellipse arc bulging left (apex at `apex`, chord at apex + rx) or right.
+  const arc = (apex: number, cy: number, rx: number, h: number, left: boolean) => {
+    const e = left ? apex + rx : apex - rx
+    return `<path class="symbol" d="M${num(e)} ${num(cy - h)}A${num(rx)} ${num(h)} 0 0 ${left ? 0 : 1} ${num(e)} ${num(cy + h)}"/>`
+  }
+  // Draws the shape for a symbol run of cells x0..x1 in row y; false when the run is not a known symbol.
+  const drawSymbol = (y: number, x0: number, x1: number, text: string, pinOnly = false): boolean => {
+    const cy = y * cellH + cellH / 2
+    const cl = x0 * cellW + cellW / 2 // centre of the first cell
+    const cr = x1 * cellW + cellW / 2 // centre of the last cell
+    const lead = (a: number, b: number) => push(hSegs, `${y}|wire|s`, a, b)
+    const label = (from: number, to: number, t: string, scale = 1) => {
+      const w = (to - from) * cellW
+      const inset = (w - w * scale) / 2
+      const size = scale === 1 ? '' : ` style="font-size:${num(o.fontSize * scale)}px"`
+      texts.push(
+        `<text class="symbol" x="${num(from * cellW + inset)}" y="${num(y * cellH + cellH * 0.72)}" textLength="${num(w * scale)}"${size} lengthAdjust="spacingAndGlyphs">${esc(t)}</text>`,
+      )
+    }
+    const chars = Array.from(text)
+    const n = chars.length
+    // Output pin: wire leads (─) around a rounded pill; a run with no leading ─ is a coil or round tag instead.
+    const pin = /^(─+)\(([A-Za-z0-9_]+)\)(─*)$/.exec(text)
+    if (pin) {
+      const lead0 = (pin[1] as string).length
+      const name = pin[2] as string
+      const pl = (x0 + lead0) * cellW + cellW / 2 // '(' centre
+      const pr = (x1 - (pin[3] as string).length) * cellW + cellW / 2 // ')' centre
+      const h = 0.7 * cellH
+      lead(x0 * cellW, pl)
+      if ((pin[3] as string).length > 0) lead(pr, (x1 + 1) * cellW)
+      shapes.push(`<rect class="symbol" x="${num(pl)}" y="${num(cy - h / 2)}" width="${num(pr - pl)}" height="${num(h)}" rx="${num(h / 2)}"/>`)
+      label(x0 + lead0 + 1, x1 - (pin[3] as string).length, name, 0.75)
+      return true
+    }
+    if (pinOnly) return false
+    if (text === '┤ ├' || text === '┤/├') {
+      lead(x0 * cellW, cl)
+      lead(cr, (x1 + 1) * cellW)
+      shapes.push(lineEl(cl, cy - bar, cl, cy + bar), lineEl(cr, cy - bar, cr, cy + bar))
+      if (text === '┤/├') shapes.push(lineEl(cl, cy + bar, cr, cy - bar))
+      return true
+    }
+    if (n === 3 && chars[0] === '(' && chars[2] === ')') {
+      lead(x0 * cellW, cl)
+      lead(cr, (x1 + 1) * cellW)
+      shapes.push(arc(cl, cy, coilRx, coilH, true), arc(cr, cy, coilRx, coilH, false))
+      if (chars[1] !== ' ') label(x0 + 1, x1, chars[1] as string, 0.75)
+      return true
+    }
+    if (n >= 3 && chars[0] === '[' && chars[n - 1] === ']' && !chars.slice(1, -1).some(c => c === '[' || c === ']')) {
+      lead(x0 * cellW, cl)
+      lead(cr, (x1 + 1) * cellW)
+      const h = 0.4 * cellH
+      shapes.push(`<rect class="symbol" x="${num(cl)}" y="${num(cy - h)}" width="${num(cr - cl)}" height="${num(2 * h)}"/>`)
+      label(x0 + 1, x1, chars.slice(1, -1).join(''))
+      return true
+    }
+    if (n >= 4 && chars[0] === '(' && chars[n - 1] === ')' && !chars.slice(1, -1).some(c => c === '(' || c === ')')) {
+      lead(x0 * cellW, cl)
+      lead(cr, (x1 + 1) * cellW)
+      shapes.push(arc(cl, cy, coilRx, coilH, true), arc(cr, cy, coilRx, coilH, false))
+      label(x0 + 1, x1, chars.slice(1, -1).join(''))
+      return true
+    }
+    // An instruction box's top border: shade the header (mnemonic) row and separate it from the operand rows.
+    const below = grid[y + 1]
+    if (
+      n >= 3 && chars[0] === '┌' && chars[n - 1] === '┐' && below !== undefined &&
+      below[x0]?.ch === '│' && below[x1]?.ch === '│' &&
+      below.slice(x0 + 1, x1).some(c => c.style === 'mnemonic')
+    ) {
+      const sep = (y + 2) * cellH
+      shapes.push(`<rect class="hdr" x="${num(cl)}" y="${num(cy)}" width="${num(cr - cl)}" height="${num(sep - cy)}"/>`)
+      shapes.push(lineEl(cl, sep, cr, sep))
+    }
+    return false
+  }
 
   grid.forEach((cells, y) => {
+    // Symbol runs drawn as shapes; their cells are skipped below.
+    const skip = new Set<number>()
+    for (let x = 0; x < cells.length; ) {
+      if ((cells[x] as { style: Style }).style !== 'symbol') {
+        x++
+        continue
+      }
+      let e = x
+      while (e + 1 < cells.length && (cells[e + 1] as { style: Style }).style === 'symbol') e++
+      const text = cells.slice(x, e + 1).map(c => c.ch).join('')
+      if (drawSymbol(y, x, e, text)) for (let k = x; k <= e; k++) skip.add(k)
+      // a pin run starts with the box's own ├ border, which draws as usual
+      else if (text.startsWith('├') && drawSymbol(y, x + 1, e, text.slice(1), true)) for (let k = x + 1; k <= e; k++) skip.add(k)
+      x = e + 1
+    }
     let run: { start: number; text: string; style: Style } | null = null
     const flush = () => {
       if (!run) return
@@ -98,6 +199,10 @@ export function linesToSvg(lines: Line[], opts: Partial<SvgOpts> = {}): { svg: s
       run = null
     }
     cells.forEach((c, x) => {
+      if (skip.has(x)) {
+        flush()
+        return
+      }
       const arms = BOX[c.ch]
       if (arms) {
         flush()
@@ -136,9 +241,9 @@ export function linesToSvg(lines: Line[], opts: Partial<SvgOpts> = {}): { svg: s
     }
   }
 
-  const css = `text{font-family:${FONT};font-size:${o.fontSize}px;white-space:pre}line{stroke-width:${o.strokeWidth};stroke-linecap:butt}${svgCss(o.palette)}`
+  const css = `text{font-family:${FONT};font-size:${o.fontSize}px;white-space:pre}line,path,rect{stroke-width:${o.strokeWidth};stroke-linecap:butt}path[class],rect[class]{fill:none}${svgCss(o.palette)}`
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
-    `<style>${css}</style>${lineEls.join('')}${texts.join('')}</svg>`
+    `<style>${css}</style>${lineEls.join('')}${shapes.join('')}${texts.join('')}</svg>`
   return { svg, width, height }
 }

@@ -135,8 +135,11 @@ export function svgCss(p: Palette): string {
     rules.push(`${it.sel}{fill:${c};stroke:${c};${it.extra}}`)
     if (it.c === '') light.push(it.sel)
   }
+  // The shaded header band of instruction boxes: the wire color, faint.
+  rules.push(`rect.hdr{fill:${p.wire === '' ? DARK_FG : p.wire};stroke:none;opacity:0.12}`)
+  const lightHdr = p.wire === '' ? `rect.hdr{fill:${LIGHT_FG}}` : ''
   if (light.length > 0) {
-    rules.push(`@media (prefers-color-scheme: light){${light.join(',')}{fill:${LIGHT_FG};stroke:${LIGHT_FG}}}`)
+    rules.push(`@media (prefers-color-scheme: light){${light.join(',')}{fill:${LIGHT_FG};stroke:${LIGHT_FG}}${lightHdr}}`)
   }
   rules.push('text[class]{stroke:none}') // outranks the class rules above
   return rules.join('')
