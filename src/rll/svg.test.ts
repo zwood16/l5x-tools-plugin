@@ -1,6 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 import { renderRung } from './layout'
 import type { Line } from './layout'
+import { DEFAULT_PALETTE } from '../palette'
 import { linesToSvg } from './svg'
 
 const wire = (text: string): Line => [{ text, style: 'wire' }]
@@ -77,4 +78,9 @@ test('a realistic rung renders compact SVG with no box characters in text', () =
   expect(textBodies.length).toBeGreaterThan(0)
   for (const t of textBodies) expect(t).not.toMatch(/[─-╿]/)
   expect(svg).toContain('>a</text>')
+})
+
+test('a custom palette reaches the CSS', () => {
+  const { svg } = linesToSvg([[{ text: 'a', style: 'operand' }]], { palette: { ...DEFAULT_PALETTE, operand: '#00ff00' } })
+  expect(svg).toContain('.operand{fill:#00ff00;stroke:#00ff00;}')
 })

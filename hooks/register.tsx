@@ -4,8 +4,9 @@ import type { CodeProps, ElementConstructor, Register, RenderElement, RenderSurf
 import { linesToText, renderRung } from '../src/rll/layout'
 import type { Line, Style } from '../src/rll/layout'
 import { linesToSvg } from '../src/rll/svg'
+import { DEFAULT_PALETTE, paletteFromOptions, rllTextStyles, stTextStyles } from '../src/palette'
+import type { Palette } from '../src/palette'
 import { highlightLines } from '../src/st/highlight'
-import type { StKind } from '../src/st/highlight'
 import { unknownWarning, aoiDefFrom, aoiNamesFrom, nonCatalogMnemonics, parseJsonText, proposeView, viewFromRoutineLogic } from '../src/model'
 import type { LadderAoiDefs, LadderDensity, LadderView } from '../types'
 
@@ -60,27 +61,14 @@ function l5xNames(server: string): L5xNames {
 // earlier version stored, which outlives a reload.
 const calls = atom({ plugin: 'l5x-tools', key: 'calls' } as const, [], { shape: 'ladder-calls-1' })
 
-const RLL_STYLE: Record<Style, Record<string, unknown>> = {
-  wire: {},
-  symbol: {},
-  plain: {},
-  mnemonic: { bold: true },
-  operand: { color: '#ff8c1a' },
-  literal: { color: '#ff8c1a' },
-  desc: { dimColor: true },
-  comment: { color: '#3fbf3f' },
-  rungNo: { dimColor: true },
-  error: { color: '#ff5555' },
-}
-
-const ST_STYLE: Record<StKind, Record<string, unknown>> = {
-  keyword: { color: '#569cd6', bold: true },
-  comment: { color: '#3fbf3f' },
-  string: { color: '#ce9178' },
-  number: { color: '#b5cea8' },
-  call: { color: '#dcdcaa' },
-  operator: {},
-  plain: {},
+// The colours (color_* options), shared with the SVG.
+let palette: Palette = DEFAULT_PALETTE
+let RLL_STYLE = rllTextStyles(DEFAULT_PALETTE)
+let ST_STYLE = stTextStyles(DEFAULT_PALETTE)
+// Options that held an invalid colour; reported once, in show_ladder's result.
+let invalidColors: string[] = []
+function colorNote(): string {
+  return invalidColors.length > 0 ? `\nIgnored invalid color options: ${invalidColors.join(', ')} (use #rrggbb or a basic color name).` : ''
 }
 
 // The element constructors come from $.ui.resolve(e); a loose type keeps the helpers simple.
@@ -121,7 +109,7 @@ function rungBlockGui(ui: GuiUi, mode: 'svg' | 'code', lines: Line[], rung: { nu
   const out: RenderElement[] = []
   comments.forEach(l => out.push(<Text {...RLL_STYLE.comment}>{plain(l).trimStart()}</Text>))
   if (body.length > 0) {
-    const svg = mode === 'svg' ? linesToSvg(body).svg : ''
+    const svg = mode === 'svg' ? linesToSvg(body, { palette }).svg : ''
     if (mode === 'svg' && svg.length <= SVG_MAX) {
       const alt = rung.number !== undefined ? `Rung ${rung.number}: ${rung.text}` : `Rung: ${rung.text}`
       // No width/height: the surface draws the SVG at its own size and shrinks it to fit a narrower chat panel.
@@ -342,7 +330,7 @@ async function showRoutine($: any, e: any, inp: Record<string, unknown>) {
   if (next !== undefined || data?.truncated === true) {
     msg += ` Truncated${v.note ? `: ${v.note} shown` : ''}${next !== undefined ? `; call show_ladder again with start_rung=${next} to continue` : ''}.`
   }
-  return { result: msg }
+  return { result: msg + colorNote() }
 }
 
 export const register: Register = (on, options) => {
@@ -352,11 +340,23 @@ export const register: Register = (on, options) => {
   ladderRender.vscode = renderOf(options.ladder_render_vscode)
   ladderRender.desktop = renderOf(options.ladder_render_desktop)
   ladderDensity = options.ladder_density === 'compact' ? 'compact' : 'normal'
+  const pal = paletteFromOptions(options)
+  palette = pal.palette
+  invalidColors = pal.invalid
+  RLL_STYLE = rllTextStyles(palette)
+  ST_STYLE = stTextStyles(palette)
   inlineRoutineReads = options.inline_routine_reads === true || options.inline_routine_reads === 'true'
   const server = typeof options.l5xServer === 'string' && options.l5xServer !== '' ? options.l5xServer : 'l5x'
   l5x.user = l5xNames(server)
 
   on('session.start', async ($, e, next) => {
+    if (invalidColors.length > 0) {
+      try {
+        $.ui.toast(`l5x-tools: ignored invalid color options ${invalidColors.join(', ')} (use #rrggbb or a basic color name)`)
+      } catch (_err) {
+        // a surface without toasts must not break session start
+      }
+    }
     await $.tool.register({
       name: 'show_ladder',
       description:
@@ -487,7 +487,7 @@ export const register: Register = (on, options) => {
     }
     await storeCall($, v, e.tool_use_id)
     const warning = unknownWarning(res.unknown, names)
-    return { result: warning ? `${res.message}\n${warning}` : res.message }
+    return { result: (warning ? `${res.message}\n${warning}` : res.message) + colorNote() }
   })
 
   // One compact line in place of the engine's row, which prints every argument.

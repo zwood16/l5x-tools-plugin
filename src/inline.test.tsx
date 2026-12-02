@@ -702,3 +702,55 @@ test('the show_ladder tool row describes a routine reference', async ($, on) => 
   expect(await ui.find({ type: 'Text', text: /MainProgram \/ MainRoutine · rungs 10-20/ })).toBeDefined()
   await ui.unmount()
 })
+
+test('color_operand changes the operand Text color on terminal and the Svg source on vscode', { options: { color_operand: '#00ff00' } }, async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const term = await drawShow($, { rungs: [{ number: 0, text: 'XIC(startBtn)OTE(motorRun);' }] }, 'terminal')
+  const found = await term.find({ type: 'Text', text: /^startBtn$/ })
+  expect(JSON.stringify(found)).toContain('"color":"#00ff00"')
+  expect(JSON.stringify(found)).not.toContain('#ff8c1a')
+  await term.unmount()
+  const vs = await $.ui.mount({ ...RESULT('toolu_show', SHOW), surface: 'vscode' })
+  expect(await vs.find({ type: 'Svg', source: /\.operand\{fill:#00ff00/ })).toBeDefined()
+  await vs.unmount()
+})
+
+test('invalid color options are reported once, in the show_ladder result, and ignored', { options: { color_operand: 'not a color', color_error: '#12' } }, async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const r = JSON.stringify(await $.tool.call({ tool: SHOW, tool_use_id: 'toolu_show', rungs: [{ number: 0, text: 'XIC(a)OTE(b);' }] } as any))
+  expect(r).toContain('Ignored invalid color options: color_operand, color_error')
+  const vs = await $.ui.mount({ ...RESULT('toolu_show', SHOW), surface: 'vscode' })
+  expect(await vs.find({ type: 'Svg', source: /\.operand\{fill:#ff8c1a/ })).toBeDefined()
+  await vs.unmount()
+})
+
+test('with valid colors the show_ladder result has no color note', async ($, on) => {
+  engine(on)
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  const r = JSON.stringify(await $.tool.call({ tool: SHOW, rungs: [{ number: 0, text: 'XIC(a)OTE(b);' }] } as any))
+  expect(r.includes('invalid color')).toBe(false)
+})
+
+test('invalid color options raise one toast at session start', { options: { color_operand: 'banana', color_error: '#12' } }, async ($, on) => {
+  engine(on)
+  const toasts: string[] = []
+  on('ui.toast', (_: unknown, e: { text: string }) => {
+    toasts.push(e.text)
+    return { value: undefined }
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  expect(toasts.filter(t => t.includes('invalid color options color_operand, color_error')).length).toBe(1)
+})
+
+test('valid color options raise no color toast', async ($, on) => {
+  engine(on)
+  const toasts: string[] = []
+  on('ui.toast', (_: unknown, e: { text: string }) => {
+    toasts.push(e.text)
+    return { value: undefined }
+  })
+  await $.session.start({ cwd: '/', surface: 'desktop', isInteractive: true })
+  expect(toasts.some(t => t.includes('color'))).toBe(false)
+})
