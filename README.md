@@ -6,7 +6,8 @@
     - Claude can explore tasks, programs, routines, tags, UDTs, AOIs and I/O modules, read logic, and find cross-references without reading the large raw XML.
     - It can also edit projects and create L5X import files for individual routines, programs, etc. These are always written to a new `.L5X` file.
 - **A ladder and structured text viewer.** Ladder logic (RLL) and structured text (ST) are drawn the way Studio 5000 shows them, inline in the conversation.
-- **An optional [Studio Clipboard Converter](#studio-clipboard-converter-optional)**, a Windows PowerShell listener that lets you paste ladder logic rungs copied from the viewer straight into Studio 5000.
+
+Optional extra: [Logix Clipboard](#logix-clipboard-optional), a separate Windows listener that lets you paste rungs copied from the viewer straight into Studio 5000.
 
 > [!NOTE]
 > The viewer draws ladder (RLL) and structured text (ST) routines only. Function block diagrams (FBD) and sequential function charts (SFC) are not drawn, although the MCP server can read and edit them.
@@ -98,7 +99,7 @@ How rungs are drawn:
 - **Descriptions and values:** descriptions fall back to the data type's description when the tag has none. Timer and counter `?` Preset/Accum show values when Claude reads the routine with `include_values`. These are offline snapshot values from the export, not live values.
 - **Errors:** a rung that does not parse, or that uses an instruction the project does not know, is drawn in red with a `✗` and the reason under it.
 - **Structured text:** shown with syntax colouring. Line numbers are drawn as Studio 5000's editor shows them, counting from 1. The L5X and `l5x-mcp` count ST lines from 0, so the viewer adds 1 (a routine's line 50 is drawn as 51; `start_line` is the 0-based number). Rung numbers are unchanged, as Studio numbers rungs from 0.
-- **Copy:** every rung has a `Copy rung N` button, and the header has `Copy all`. They copy the rung text in L5X neutral form. Studio 5000 won't paste that as rungs on its own; see [Studio Clipboard Converter](#studio-clipboard-converter-optional).
+- **Copy:** every rung has a `Copy rung N` button, and the header has `Copy all`. They copy the rung text in L5X neutral form. Studio 5000 won't paste that as rungs on its own; see [Logix Clipboard](#logix-clipboard-optional).
 - **Compact:** set `ladder_density` to `compact` for a narrower layout (short operand labels, shorter descriptions).
 
 Operand labels and pins were checked against the Studio 5000 v38 help. The placement of outputs at the right rail is a best guess for the less common instructions.
@@ -109,44 +110,22 @@ The VS Code extension does not draw a monospace font for styled text, and Claude
 
 VS Code reports the chat width only once, so inline rungs may not fill a wide chat panel. Set `vscode_inline_columns` (40 or more, for example 140) to use the room.
 
-## Studio Clipboard Converter (Optional)
+## Logix Clipboard (Optional)
 
-Studio 5000 won't paste plain text as ladder rungs, so rungs copied from the [viewer](#the-viewer) can't be pasted directly. The Studio Clipboard Converter is a small PowerShell listener that watches the Windows clipboard. When you copy valid L5X rung text (from the viewer's Copy buttons, an L5X file, chat, and so on), it adds Studio's own rung format next to the text, and Ctrl+V in Studio pastes the rungs. Other text is left alone, and pasting into other apps works as before.
+Studio 5000 won't paste plain text as ladder rungs, so rungs copied from the [viewer](#the-viewer) can't be pasted directly. [Logix Clipboard](https://github.com/zwood16/logix-clipboard) is a small PowerShell listener that watches the Windows clipboard. When you copy valid L5X rung text, it adds Studio's own rung format next to the text, and Ctrl+V in Studio pastes the rungs. Other text is left alone.
 
-Install it on the Windows machine that runs Studio 5000, in your logged-in desktop session. If Studio runs in a VM you reach over RDP, install it in the VM: RDP carries the plain text across, and the listener converts it when it arrives.
-
-### Install
-
-Requires Windows PowerShell 5.1 (built into Windows). There is no build step.
-
-1. Get the `tools\studio-clipboard` folder from this repository onto the Windows machine (clone it, or download the repository ZIP from GitHub).
-2. From the repository folder, run:
-
-    ```powershell
-    powershell -ExecutionPolicy Bypass -File tools\studio-clipboard\StudioClipboard.ps1 -Install
-    ```
-
-    This copies the converter to `%LOCALAPPDATA%\StudioClipboard`, adds a shortcut to your Startup folder so it starts at logon, and starts it now. The downloaded copy is no longer needed afterwards.
-
-Run the same command from a newer copy to update. Other commands:
+Install it on the Windows machine that runs Studio 5000. If Studio runs in a VM you reach over RDP, install it in the VM. Run this in PowerShell:
 
 ```powershell
-# Show the script version, the installed version and whether the listener is running:
-powershell -ExecutionPolicy Bypass -File tools\studio-clipboard\StudioClipboard.ps1 -Version
-
-# Stop the listener, remove the Startup shortcut and delete the installed copy:
-powershell -ExecutionPolicy Bypass -File tools\studio-clipboard\StudioClipboard.ps1 -Uninstall
+powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/zwood16/logix-clipboard/main/install.ps1 | iex"
 ```
 
-### Notes
-
-- Rung comments are not carried; Studio's text format has no place for them.
-- The log is at `%LOCALAPPDATA%\StudioClipboard\log.txt`.
-- See [tools/studio-clipboard/README.md](tools/studio-clipboard/README.md) for what it converts, its limitations and its tests.
+The listener starts at logon. Run the same command again to update. If you installed the older Studio Clipboard Converter from this repository, the installer removes it. See the [Logix Clipboard README](https://github.com/zwood16/logix-clipboard) for uninstalling, what it converts and its limitations.
 
 ## Related Tools
 
 - [logix-help-mcp](https://github.com/zwood16/logix-help-mcp): an MCP server for reading the Studio 5000 Logix Designer help.
+- [logix-clipboard](https://github.com/zwood16/logix-clipboard): pastes rung text into Studio 5000. See [Logix Clipboard](#logix-clipboard-optional).
 
 ## Development
 
