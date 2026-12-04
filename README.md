@@ -23,21 +23,29 @@ Optional extra: [Logix Clipboard](#logix-clipboard-optional), a separate Windows
 - [Claude Code](https://docs.claude.com/en/docs/claude-code) with plugin hooks modules.
 - [uv](https://docs.astral.sh/uv/getting-started/installation/). The bundled server is started with `uvx l5x-mcp@<version>`, which downloads `l5x-mcp` and its dependencies (including [py_l5x](https://github.com/zwood16/py_l5x)) from PyPI on first use. The version is pinned in `.claude-plugin/plugin.json` and moves with plugin releases.
 
-### Load the Plugin
+### Install the Plugin
 
-> [!NOTE]
-> Support for installing this plugin with the `/plugin` command is coming soon.
+`l5x-tools` is published in the [zwood16-tools marketplace](https://github.com/zwood16/ai-plugins). Add the marketplace once, then install the plugin. In Claude Code:
 
-For now
+```
+/plugin marketplace add zwood16/ai-plugins
+/plugin install l5x-tools@zwood16-tools
+```
+
+Or from a shell:
 
 ```bash
-git clone https://github.com/zwood16/l5x-tools-plugin
-claude --plugin-dir /path/to/l5x-tools-plugin
+claude plugin marketplace add zwood16/ai-plugins
+claude plugin install l5x-tools@zwood16-tools
 ```
+
+Auto-update is off by default for third-party marketplaces. Turn it on in `/plugin` > **Marketplaces**, or update by hand with `/plugin marketplace update zwood16-tools`.
+
+To run it from a clone instead, see [Install from source](#install-from-source).
 
 Start `claude` in the folder that holds your `.L5X` exports. The server finds `.L5X` files anywhere under that folder and re-reads them when they change, so re-exporting from Studio 5000 is picked up without a restart.
 
-`.ACD` files cannot be read. Export them to `.L5X` from Studio 5000 first (File > Save As, type L5X).
+`.ACD` files cannot be read. Export them to `.L5X` from Studio 5000 first (File > Save As, type L5X), or use [acd-auto-export](https://github.com/zwood16/acd-auto-export) to export them automatically.
 
 ## Configuration
 
@@ -124,7 +132,14 @@ The listener starts at logon. Run the same command again to update. If you insta
 
 ## Related Tools
 
+The [zwood16-tools marketplace](https://github.com/zwood16/ai-plugins) also has these plugins:
+
+- [logix-tag-mcp](https://github.com/zwood16/logix-tag-mcp): an MCP server that reads live tag values from a running Logix PLC. Claude reads the logic offline with `l5x-tools` and checks live values with `logix-tag-mcp`.
 - [logix-help-mcp](https://github.com/zwood16/logix-help-mcp): an MCP server for reading the Studio 5000 Logix Designer help.
+
+These Windows tools run alongside Studio 5000 and are not plugins:
+
+- [acd-auto-export](https://github.com/zwood16/acd-auto-export): exports `.ACD` projects to `.L5X` with the Logix Designer SDK whenever the `.ACD` file changes.
 - [logix-clipboard](https://github.com/zwood16/logix-clipboard): pastes rung text into Studio 5000. See [Logix Clipboard](#logix-clipboard-optional).
 
 ## Development
