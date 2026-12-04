@@ -1,135 +1,140 @@
 # L5X Tools
 
-`l5x-tools` is a Claude Code plugin for working with Studio 5000 Logix Designer projects exported as `.L5X` files. This includes:
+`l5x-tools` is a Claude Code plugin for working with Studio 5000 Logix Designer projects exported as `.L5X` files. It includes:
 
-- **The [L5X MCP server](https://github.com/zwood16/l5x-mcp)** (`l5x-mcp`).
+- **The [L5X MCP server](https://github.com/zwood16/l5x-mcp)**, `l5x-mcp`.
     - Claude can explore tasks, programs, routines, tags, UDTs, AOIs and I/O modules, read logic, and find cross-references without reading the large raw XML.
-    - It can also edit projects and create L5X import files for individual routines, programs, etc. These are always written to a new `.L5X` file.
-- **A ladder and structured text viewer.** Ladder logic (RLL) and structured text (ST) are drawn the way Studio 5000 shows them, inline in the conversation.
+    - Claude can also edit projects and create L5X import files for routines, programs and other components. Edits are always written to a new `.L5X` file.
+- **A ladder and structured text viewer.** The viewer draws ladder logic (RLL) and structured text (ST) inline in the conversation, laid out the way Studio 5000 shows them.
 
-Optional extra: [Logix Clipboard](#logix-clipboard-optional), a separate Windows listener that lets you paste rungs copied from the viewer straight into Studio 5000.
+Optional extra: [Logix Clipboard](#logix-clipboard-optional), a separate Windows listener that lets you paste rungs copied from the viewer into Studio 5000.
 
 > [!NOTE]
-> The viewer draws ladder (RLL) and structured text (ST) routines only. Function block diagrams (FBD) and sequential function charts (SFC) are not drawn, although the MCP server can read and edit them.
+> The viewer draws ladder (RLL) and structured text (ST) routines only. It does not draw function block diagrams (FBD) or sequential function charts (SFC), although the MCP server can read and edit them.
 >
 > The plugin uses Claude Code's plugin hooks modules, which are early access and may change.
 >
-> This project is not affiliated with Rockwell Automation in any way.
+> This project is not affiliated with Rockwell Automation.
 
 ## Quick Start
 
 ### Requirements
 
 - [Claude Code](https://docs.claude.com/en/docs/claude-code) with plugin hooks modules.
-- [uv](https://docs.astral.sh/uv/getting-started/installation/). The bundled server is started with `uvx l5x-mcp@<version>`, which downloads `l5x-mcp` and its dependencies (including [py_l5x](https://github.com/zwood16/py_l5x)) from PyPI on first use. The version is pinned in `.claude-plugin/plugin.json` and moves with plugin releases.
+- [uv](https://docs.astral.sh/uv/getting-started/installation/). The plugin starts the bundled server with `uvx l5x-mcp@<version>`. On first use, uv downloads `l5x-mcp` and its dependencies from PyPI, including [py_l5x](https://github.com/zwood16/py_l5x). The version is pinned in `.claude-plugin/plugin.json` and changes with plugin releases.
 
 ### Load the Plugin
 
 > [!NOTE]
 > Support for installing this plugin with the `/plugin` command is coming soon.
 
-For now
+For now, clone the repository and start Claude Code with it:
 
 ```bash
 git clone https://github.com/zwood16/l5x-tools-plugin
 claude --plugin-dir /path/to/l5x-tools-plugin
 ```
 
-Start `claude` in the folder that holds your `.L5X` exports. The server finds `.L5X` files anywhere under that folder and re-reads them when they change, so re-exporting from Studio 5000 is picked up without a restart.
+Start `claude` in the folder that holds your `.L5X` exports. The server finds `.L5X` files anywhere under that folder and re-reads a file when it changes, so it picks up a new export from Studio 5000 without a restart.
 
-`.ACD` files cannot be read. Export them to `.L5X` from Studio 5000 first (File > Save As, type L5X).
+The server cannot read `.ACD` files. Export them to `.L5X` from Studio 5000 first, with File > Save As and the L5X file type.
 
 ## Configuration
 
-Set these in the plugin's configuration menu (`/config`, or `/plugin` and choose this plugin). Changing one reloads the plugin.
+Set these options in the plugin's configuration menu: run `/config`, or run `/plugin` and choose this plugin. Changing an option reloads the plugin.
 
-| Option                  | Default | Meaning                                                                                                                                                                                                                                                           |
-| ----------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `read_only`             | off     | Expose only the L5X read tools, with no edits and no component-file writes.                                                                                                                                                                                       |
-| `inline_routine_reads`  | off     | Draw every routine the server reads (`get_routine_logic`) inline in the conversation. When off, rungs are only drawn inline when Claude calls `show_ladder`.                                                  |
-| `ladder_density`        | `normal` | `normal` or `compact`. Compact draws rungs narrower: short operand labels in instruction boxes, descriptions wrapped at 16 characters and limited to 2 lines (normal: 20 and 3), and tighter boxes. |
-| `ladder_render_vscode`  | `svg`   | How VS Code draws rungs: `svg` (vector images, scaled to the panel), `code` (monospace code blocks) or `text` (styled text, misaligned in VS Code's proportional font). Pick it in `/config`. See [VS Code and Desktop](#vs-code-and-claude-desktop). |
-| `ladder_render_desktop` | `svg`   | How Claude Desktop draws rungs: `svg` (vector images, scaled to the chat column), `code` (monospace code blocks) or `text` (styled monospace text, laid out at the width Desktop reports when drawing, so it can be cut off if the chat column narrows afterwards). Pick it in `/config`. |
-| `vscode_inline_columns` | `0`     | Width, in code-font columns, of rungs drawn inline in the VS Code extension. `0` uses the reported width. See [VS Code](#vs-code-and-claude-desktop).                                                                                                                                |
-| `l5xServer`             | `l5x`   | Only needed if you registered an L5X MCP server yourself (see `claude mcp list`) under another name. The viewer also accepts that server's tools. Characters other than letters, digits, `_` and `-` are replaced by `_`, as Claude Code does for MCP tool names. |
+| Option                  | Default  | Meaning                                                                                                                                                                                                                                                                    |
+| ----------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read_only`             | off      | Expose only the L5X read tools. Claude cannot edit projects or write component files.                                                                                                                                                                                      |
+| `inline_routine_reads`  | off      | Draw every routine the server reads with `get_routine_logic` inline in the conversation. When off, the viewer draws rungs only when Claude calls `show_ladder`.                                                                                                            |
+| `ladder_density`        | `normal` | `normal` or `compact`. Compact draws narrower rungs. It uses short operand labels in instruction boxes, wraps descriptions at 16 characters with at most 2 lines, and draws tighter boxes. Normal wraps descriptions at 20 characters with at most 3 lines.                |
+| `ladder_render_vscode`  | `svg`    | How VS Code draws rungs. `svg` draws vector images scaled to the panel. `code` draws monospace code blocks. `text` draws styled text, which is misaligned in VS Code's proportional font. See [VS Code and Claude Desktop](#vs-code-and-claude-desktop).                   |
+| `ladder_render_desktop` | `svg`    | How Claude Desktop draws rungs. `svg` draws vector images scaled to the chat column. `code` draws monospace code blocks. `text` draws styled monospace text at the width Desktop reports when drawing, so rungs are cut off if the chat column narrows afterwards.         |
+| `vscode_inline_columns` | `0`      | Width of rungs drawn inline in the VS Code extension, in code-font columns. `0` uses the width VS Code reports. See [VS Code and Claude Desktop](#vs-code-and-claude-desktop).                                                                                             |
+| `l5xServer`             | `l5x`    | Set this only if you registered an L5X MCP server yourself under another name. `claude mcp list` shows the names. The viewer then also accepts that server's tools. Characters other than letters, digits, `_` and `-` become `_`, as Claude Code does for MCP tool names. |
 
-The bundled server is always recognised. If you have your own `l5x-mcp` server registered as well, both may run. The viewer will accept either.
+The viewer always recognizes the bundled server. If you also registered your own `l5x-mcp` server, both run, and the viewer accepts either.
 
 ### Colors
 
-Every ladder and structured text (ST) color is an option (set them in `/config`). Each takes a hex color (`#rrggbb` or `#rgb`) or one of `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white`, `gray`, `grey`; empty uses the default, and an invalid value is ignored (Claude is told in `show_ladder`'s result).
+Every ladder and structured text color is an option in `/config`. Each takes a hex color, `#rrggbb` or `#rgb`, or one of `black`, `red`, `green`, `yellow`, `blue`, `magenta`, `cyan`, `white`, `gray` or `grey`. An empty option uses the default. The viewer ignores an invalid value and reports it to Claude in the `show_ladder` result.
 
-| Option                | Default   | Colors                                                   |
-| --------------------- | --------- | -------------------------------------------------------- |
-| `color_wire`          | (default) | Wires, symbols and plain text. Empty: the terminal's default text color, or the theme foreground in the VS Code and Desktop SVG. |
-| `color_mnemonic`      | (default) | Instruction names (bold). Empty: same as wires.          |
-| `color_operand`       | `#ff8c1a` | Tag operands.                                            |
-| `color_literal`       | `#ff8c1a` | Numeric literals.                                        |
-| `color_description`   | (dimmed)  | Tag descriptions above instructions.                     |
-| `color_rung_comment`  | `#3fbf3f` | Rung comments.                                           |
-| `color_rung_number`   | (dimmed)  | Rung numbers.                                            |
-| `color_error`         | `#ff5555` | Rung errors.                                             |
-| `color_st_keyword`    | `#569cd6` | ST keywords (bold).                                      |
-| `color_st_comment`    | `#3fbf3f` | ST comments.                                             |
-| `color_st_string`     | `#ce9178` | ST strings.                                              |
-| `color_st_number`     | `#b5cea8` | ST numbers.                                              |
-| `color_st_call`       | `#dcdcaa` | ST calls.                                                |
+| Option               | Default   | Colors                                                                                                                                |
+| -------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `color_wire`         | (default) | Wires, symbols and plain text. When empty, the terminal's default text color, or the theme foreground in the VS Code and Desktop SVG. |
+| `color_mnemonic`     | (default) | Instruction names, in bold. When empty, the wire color.                                                                               |
+| `color_operand`      | `#ff8c1a` | Tag operands.                                                                                                                         |
+| `color_literal`      | `#ff8c1a` | Numeric literals.                                                                                                                     |
+| `color_description`  | (dimmed)  | Tag descriptions above instructions.                                                                                                  |
+| `color_rung_comment` | `#3fbf3f` | Rung comments.                                                                                                                        |
+| `color_rung_number`  | (dimmed)  | Rung numbers.                                                                                                                         |
+| `color_error`        | `#ff5555` | Rung errors.                                                                                                                          |
+| `color_st_keyword`   | `#569cd6` | ST keywords, in bold.                                                                                                                 |
+| `color_st_comment`   | `#3fbf3f` | ST comments.                                                                                                                          |
+| `color_st_string`    | `#ce9178` | ST strings.                                                                                                                           |
+| `color_st_number`    | `#b5cea8` | ST numbers.                                                                                                                           |
+| `color_st_call`      | `#dcdcaa` | ST function and instruction calls.                                                                                                    |
 
-- In the SVG, an empty `color_wire` follows the theme (light or dark). A color you set applies to both light and dark themes, so pick one that reads on both.
-- Descriptions and rung numbers are dimmed when empty; set a color to draw them at full strength.
-- In VS Code, ST is drawn as a plain code block, so the ST colors do not apply there.
+- In the SVG, an empty `color_wire` follows the light or dark theme. A color you set applies to both themes, so pick one that reads on both.
+- Descriptions and rung numbers are dimmed when their option is empty. Set a color to draw them at full strength.
+- VS Code draws ST as a plain code block, so the ST colors do not apply there.
 
 ## MCP Server
 
-The bundled server is [`l5x-mcp`](https://github.com/zwood16/l5x-mcp). Its README lists the read and write tools and explains how editing works. In short:
+The bundled server is [`l5x-mcp`](https://github.com/zwood16/l5x-mcp). It gives Claude Code tools to navigate and edit L5X projects and to generate L5X component exports.
 
-- Edits never modify the source project. Every change is written to a new `.L5X` file (in `l5x-mcp-output/` by default) that you open or import in Studio 5000.
-- Logic is not checked by the tools. Open the result in Studio 5000 to verify it.
+See the [`l5x-mcp` README](https://github.com/zwood16/l5x-mcp) for its configuration and usage.
 
 ## The Viewer
 
-| Tool           | Description                                                                                                                                                                                                                                                                                                       |
-| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `show_ladder`  | A tool Claude calls to show rungs or structured text it proposes, before writing them. For structured text that replaces part of an existing routine, Claude passes `start_line` (the `get_routine_logic` number of the first line, default 0) so the drawing carries the routine's real line numbers. Rung text that does not parse is reported back to Claude. To show existing logic, Claude passes `routine` (with `program` or `aoi`, and optionally `start_rung`, `end_rung` and `path`) and the plugin reads and draws it. |
+The viewer is a tool Claude uses to draw ladder logic or structured text that it reads or writes. For structured text, the viewer adds syntax highlighting and Studio 5000 line numbers. For ladder logic, it turns the L5X neutral text into rungs laid out the way Studio 5000 Logix Designer draws them.
 
-How rungs are drawn:
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/example-rungs-dark.svg">
+  <img alt="Four example rungs drawn by show_ladder: a start/stop seal-in, a TON jam timer, a latch/unlatch branch, and an ADD and GEQ counter branch" src="docs/images/example-rungs-light.svg">
+</picture>
 
-- **Inline rendering:** rungs are drawn at the full width of the window: description text over contacts and coils, instruction boxes with operand rows, branches, and right-justified outputs. Rungs that are too wide wrap with a dashed connector. Press ctrl+o to see the raw tool output instead.
-- **Add-On Instructions:** AOIs are drawn with their real parameters, using `list_aois` and `get_aoi`. Source-protected AOIs are drawn with their parameters; source-protected routines can't be shown because their logic is encoded.
-- **Descriptions and values:** descriptions fall back to the data type's description when the tag has none. Timer and counter `?` Preset/Accum show values when Claude reads the routine with `include_values`. These are offline snapshot values from the export, not live values.
-- **Errors:** a rung that does not parse, or that uses an instruction the project does not know, is drawn in red with a `✗` and the reason under it.
-- **Structured text:** shown with syntax colouring. Line numbers are drawn as Studio 5000's editor shows them, counting from 1. The L5X and `l5x-mcp` count ST lines from 0, so the viewer adds 1 (a routine's line 50 is drawn as 51; `start_line` is the 0-based number). Rung numbers are unchanged, as Studio numbers rungs from 0.
-- **Copy:** every rung has a `Copy rung N` button, and the header has `Copy all`. They copy the rung text in L5X neutral form. Studio 5000 won't paste that as rungs on its own; see [Logix Clipboard](#logix-clipboard-optional).
-- **Compact:** set `ladder_density` to `compact` for a narrower layout (short operand labels, shorter descriptions).
+_Example ladder rungs drawn by the SVG renderer._
 
-Operand labels and pins were checked against the Studio 5000 v38 help. The placement of outputs at the right rail is a best guess for the less common instructions.
+Every drawing has copy buttons for its text and rungs. You can paste structured text anywhere, but Studio 5000 does not paste plain text as rungs in the ladder editor. The optional [Logix Clipboard](#logix-clipboard-optional) listener lets you paste copied rungs into the Logix Designer ladder editor with Ctrl+V.
+
+Without Logix Clipboard, paste a rung into Studio 5000 Logix Designer this way:
+
+1. Copy a rung from Claude Code. The copy is the rung in Rockwell's neutral text format.
+2. In Studio 5000's ladder editor, double-click the rung number. The rung text edit bar opens at the top of the ladder editor.
+3. In the dropdown, select `Neutral Text`. This is the format the L5X files use.
+4. Paste the rung and accept the edit. The rung updates.
+
+### Details
+
+Claude calls the `show_ladder` tool to draw logic in the conversation.
+
+- **Proposed logic.** Claude passes rungs or structured text it proposes, so you can review them before Claude writes them.
+- **Existing logic.** Claude passes `routine`, with `program` or `aoi`. It can also pass `start_rung`, `end_rung` and `path`. The plugin then reads the routine and draws it.
+- **Line numbers.** For structured text that replaces part of an existing routine, Claude passes `start_line`, the `get_routine_logic` number of the first line. The default is 0. The drawing then carries the routine's real line numbers.
+- **Parse errors.** The tool reports rung text that does not parse back to Claude, so Claude can fix the rung and draw it again.
+
+How the viewer draws rungs:
+
+- **Layout.** Rungs fill the width of the window, with description text over contacts and coils, instruction boxes with operand rows, branches, and outputs aligned to the right rail. A rung too wide for the window wraps with a dashed connector. Press Ctrl+O to see the raw tool output instead.
+- **Add-On Instructions.** The viewer draws AOIs with their real parameters, using `list_aois` and `get_aoi`. It draws source-protected AOIs with their parameters. It cannot show source-protected routines, because their logic is encoded.
+- **Descriptions and values.** When a tag has no description, the viewer uses its data type's description. A timer or counter `?` Preset or Accum shows a value when Claude reads the routine with `include_values`. These are offline snapshot values from the export, not live values.
+- **Errors.** A rung that does not parse, or that uses an instruction the project does not define, is drawn in red with a `✗` and the reason under it.
+- **Structured text.** ST has syntax coloring. Line numbers match Studio 5000's editor, which counts from 1. The L5X and `l5x-mcp` count ST lines from 0, so the viewer adds 1. A routine's line 50 is drawn as 51, and `start_line` takes the 0-based number. Rung numbers are unchanged, because Studio also numbers rungs from 0.
+- **Copy.** Every rung has a `Copy rung N` button, and the header has `Copy all`. Rungs are copied as L5X neutral text. To paste them into Studio 5000, follow the steps above or use [Logix Clipboard](#logix-clipboard-optional).
+- **Compact.** Set `ladder_density` to `compact` for shorter operand labels and shorter descriptions.
+
+Operand labels and pins were checked against the Studio 5000 v38 help. For the less common instructions, which outputs sit at the right rail is a best guess.
 
 ### VS Code and Claude Desktop
 
-The VS Code extension does not draw a monospace font for styled text, and Claude Desktop cuts wide text lines at the chat column. So by default (`ladder_render_vscode` and `ladder_render_desktop` = `svg`) each rung's diagram is drawn as a vector image on both, with the same colours as the terminal (comments stay green above it, errors red below). Structured text is a plain code block in VS Code and styled text on Desktop. Set the option for your surface to `code` to draw rungs as code blocks instead (operand colouring is not shown), or `text` for styled text (misaligned in VS Code today).
+The VS Code extension does not use a monospace font for styled text, and Claude Desktop cuts wide text lines at the chat column. So by default, with `ladder_render_vscode` and `ladder_render_desktop` set to `svg`, both apps draw each rung's diagram as a vector image. The image uses the same colors as the terminal. Comments stay green above the image, and errors stay red below it. VS Code shows structured text as a plain code block, and Desktop shows it as styled text. Set the option for your app to `code` to draw rungs as code blocks, which lose the operand coloring, or to `text` for styled text, which is misaligned in VS Code.
 
-VS Code reports the chat width only once, so inline rungs may not fill a wide chat panel. Set `vscode_inline_columns` (40 or more, for example 140) to use the room.
-
-## Logix Clipboard (Optional)
-
-Studio 5000 won't paste plain text as ladder rungs, so rungs copied from the [viewer](#the-viewer) can't be pasted directly. [Logix Clipboard](https://github.com/zwood16/logix-clipboard) is a small PowerShell listener that watches the Windows clipboard. When you copy valid L5X rung text, it adds Studio's own rung format next to the text, and Ctrl+V in Studio pastes the rungs. Other text is left alone.
-
-Install it on the Windows machine that runs Studio 5000. If Studio runs in a VM you reach over RDP, install it in the VM. Run this in PowerShell:
-
-```powershell
-powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/zwood16/logix-clipboard/main/install.ps1 | iex"
-```
-
-The listener starts at logon. Run the same command again to update. If you installed the older Studio Clipboard Converter from this repository, the installer removes it. See the [Logix Clipboard README](https://github.com/zwood16/logix-clipboard) for uninstalling, what it converts and its limitations.
-
-## Related Tools
-
-- [logix-help-mcp](https://github.com/zwood16/logix-help-mcp): an MCP server for reading the Studio 5000 Logix Designer help.
-- [logix-clipboard](https://github.com/zwood16/logix-clipboard): pastes rung text into Studio 5000. See [Logix Clipboard](#logix-clipboard-optional).
+VS Code reports the chat width only once, so inline rungs do not fill a chat panel you widen later. Set `vscode_inline_columns` to 40 or more, for example 140, to use the room.
 
 ## Development
 
-### Install from source
+### Install From Source
 
 ```bash
 git clone https://github.com/zwood16/l5x-tools-plugin
@@ -140,10 +145,12 @@ claude --plugin-dir .
 Saving a file reloads the hooks module.
 
 - `hooks/register.tsx`: hooks, inline drawing and the `show_ladder` tool.
-- `src/rll/`: rung parser, instruction catalog and layout.
+- `src/rll/`: rung parser, instruction catalog, layout and SVG renderer.
 - `src/st/`: structured text highlighter.
 - `src/model.ts`: the shared model.
-- `example-images/` (git-ignored) is the place for local reference screenshots; it is not published.
+- `src/palette.ts`: the color options and their defaults.
+- `docs/images/`: the README's example rungs.
+- `example-images/` is git-ignored. Keep local reference screenshots there; they are not published.
 
 ### Running Tests
 
