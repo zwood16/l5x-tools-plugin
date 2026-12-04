@@ -130,18 +130,6 @@ powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/zwo
 
 The listener starts at logon. Run the same command again to update. If you installed the older Studio Clipboard Converter from this repository, the installer removes it. See the [Logix Clipboard README](https://github.com/zwood16/logix-clipboard) for uninstalling, what it converts and its limitations.
 
-## Related Tools
-
-The [zwood16-tools marketplace](https://github.com/zwood16/ai-plugins) also has these plugins:
-
-- [logix-tag-mcp](https://github.com/zwood16/logix-tag-mcp): an MCP server that reads live tag values from a running Logix PLC. Claude reads the logic offline with `l5x-tools` and checks live values with `logix-tag-mcp`.
-- [logix-help-mcp](https://github.com/zwood16/logix-help-mcp): an MCP server for reading the Studio 5000 Logix Designer help.
-
-These Windows tools run alongside Studio 5000 and are not plugins:
-
-- [acd-auto-export](https://github.com/zwood16/acd-auto-export): exports `.ACD` projects to `.L5X` with the Logix Designer SDK whenever the `.ACD` file changes.
-- [logix-clipboard](https://github.com/zwood16/logix-clipboard): pastes rung text into Studio 5000. See [Logix Clipboard](#logix-clipboard-optional).
-
 ## Development
 
 ### Install from source
