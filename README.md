@@ -7,7 +7,7 @@
     - Claude can also edit projects and create L5X import files for routines, programs and other components. Edits are always written to a new `.L5X` file.
 - **A ladder and structured text viewer.** The viewer draws ladder logic (RLL) and structured text (ST) inline in the conversation, laid out the way Studio 5000 shows them.
 
-Optional extra: [Logix Clipboard](#logix-clipboard-optional), a separate Windows listener that lets you paste rungs copied from the viewer into Studio 5000.
+Optional extra: [Logix Clipboard](https://github.com/zwood16/logix-clipboard), a separate Windows listener that lets you paste rungs copied from the viewer into Studio 5000.
 
 > [!NOTE]
 > The viewer draws ladder (RLL) and structured text (ST) routines only. It does not draw function block diagrams (FBD) or sequential function charts (SFC), although the MCP server can read and edit them.
@@ -23,21 +23,29 @@ Optional extra: [Logix Clipboard](#logix-clipboard-optional), a separate Windows
 - [Claude Code](https://docs.claude.com/en/docs/claude-code) with plugin hooks modules.
 - [uv](https://docs.astral.sh/uv/getting-started/installation/). The plugin starts the bundled server with `uvx l5x-mcp@<version>`. On first use, uv downloads `l5x-mcp` and its dependencies from PyPI, including [py_l5x](https://github.com/zwood16/py_l5x). The version is pinned in `.claude-plugin/plugin.json` and changes with plugin releases.
 
-### Load the Plugin
+### Install the Plugin
 
-> [!NOTE]
-> Support for installing this plugin with the `/plugin` command is coming soon.
+`l5x-tools` is published in the [zwood16-tools marketplace](https://github.com/zwood16/ai-plugins). Add the marketplace once, then install the plugin. In Claude Code:
 
-For now, clone the repository and start Claude Code with it:
+```
+/plugin marketplace add zwood16/ai-plugins
+/plugin install l5x-tools@zwood16-tools
+```
+
+Or from a shell:
 
 ```bash
-git clone https://github.com/zwood16/l5x-tools-plugin
-claude --plugin-dir /path/to/l5x-tools-plugin
+claude plugin marketplace add zwood16/ai-plugins
+claude plugin install l5x-tools@zwood16-tools
 ```
+
+Auto-update is off by default for third-party marketplaces. Turn it on in `/plugin` > **Marketplaces**, or update by hand with `/plugin marketplace update zwood16-tools`.
+
+To run the plugin from a clone instead, see [Install From Source](#install-from-source).
 
 Start `claude` in the folder that holds your `.L5X` exports. The server finds `.L5X` files anywhere under that folder and re-reads a file when it changes, so it picks up a new export from Studio 5000 without a restart.
 
-The server cannot read `.ACD` files. Export them to `.L5X` from Studio 5000 first, with File > Save As and the L5X file type.
+The server cannot read `.ACD` files. Export them to `.L5X` from Studio 5000 first, with File > Save As and the L5X file type, or use [acd-auto-export](https://github.com/zwood16/acd-auto-export) to export them automatically.
 
 ## Configuration
 
@@ -96,7 +104,7 @@ The viewer is a tool Claude uses to draw ladder logic or structured text that it
 
 _Example ladder rungs drawn by the SVG renderer._
 
-Every drawing has copy buttons for its text and rungs. You can paste structured text anywhere, but Studio 5000 does not paste plain text as rungs in the ladder editor. The optional [Logix Clipboard](#logix-clipboard-optional) listener lets you paste copied rungs into the Logix Designer ladder editor with Ctrl+V.
+Every drawing has copy buttons for its text and rungs. You can paste structured text anywhere, but Studio 5000 does not paste plain text as rungs in the ladder editor. The optional [Logix Clipboard](https://github.com/zwood16/logix-clipboard) listener lets you paste copied rungs into the Logix Designer ladder editor with Ctrl+V.
 
 Without Logix Clipboard, paste a rung into Studio 5000 Logix Designer this way:
 
@@ -121,7 +129,7 @@ How the viewer draws rungs:
 - **Descriptions and values.** When a tag has no description, the viewer uses its data type's description. A timer or counter `?` Preset or Accum shows a value when Claude reads the routine with `include_values`. These are offline snapshot values from the export, not live values.
 - **Errors.** A rung that does not parse, or that uses an instruction the project does not define, is drawn in red with a `✗` and the reason under it.
 - **Structured text.** ST has syntax coloring. Line numbers match Studio 5000's editor, which counts from 1. The L5X and `l5x-mcp` count ST lines from 0, so the viewer adds 1. A routine's line 50 is drawn as 51, and `start_line` takes the 0-based number. Rung numbers are unchanged, because Studio also numbers rungs from 0.
-- **Copy.** Every rung has a `Copy rung N` button, and the header has `Copy all`. Rungs are copied as L5X neutral text. To paste them into Studio 5000, follow the steps above or use [Logix Clipboard](#logix-clipboard-optional).
+- **Copy.** Every rung has a `Copy rung N` button, and the header has `Copy all`. Rungs are copied as L5X neutral text. To paste them into Studio 5000, follow the steps above or use [Logix Clipboard](https://github.com/zwood16/logix-clipboard).
 - **Compact.** Set `ladder_density` to `compact` for shorter operand labels and shorter descriptions.
 
 Operand labels and pins were checked against the Studio 5000 v38 help. For the less common instructions, which outputs sit at the right rail is a best guess.
