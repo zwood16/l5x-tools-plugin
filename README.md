@@ -23,21 +23,29 @@ Optional extra: [Logix Clipboard](#logix-clipboard-optional), a separate Windows
 - [Claude Code](https://docs.claude.com/en/docs/claude-code) with plugin hooks modules.
 - [uv](https://docs.astral.sh/uv/getting-started/installation/). The bundled server is started with `uvx l5x-mcp@<version>`, which downloads `l5x-mcp` and its dependencies (including [py_l5x](https://github.com/zwood16/py_l5x)) from PyPI on first use. The version is pinned in `.claude-plugin/plugin.json` and moves with plugin releases.
 
-### Load the Plugin
+### Install the Plugin
 
-> [!NOTE]
-> Support for installing this plugin with the `/plugin` command is coming soon.
+`l5x-tools` is published in the [zwood16-tools marketplace](https://github.com/zwood16/ai-plugins). Add the marketplace once, then install the plugin. In Claude Code:
 
-For now
+```
+/plugin marketplace add zwood16/ai-plugins
+/plugin install l5x-tools@zwood16-tools
+```
+
+Or from a shell:
 
 ```bash
-git clone https://github.com/zwood16/l5x-tools-plugin
-claude --plugin-dir /path/to/l5x-tools-plugin
+claude plugin marketplace add zwood16/ai-plugins
+claude plugin install l5x-tools@zwood16-tools
 ```
+
+Auto-update is off by default for third-party marketplaces. Turn it on in `/plugin` > **Marketplaces**, or update by hand with `/plugin marketplace update zwood16-tools`.
+
+To run it from a clone instead, see [Install from source](#install-from-source).
 
 Start `claude` in the folder that holds your `.L5X` exports. The server finds `.L5X` files anywhere under that folder and re-reads them when they change, so re-exporting from Studio 5000 is picked up without a restart.
 
-`.ACD` files cannot be read. Export them to `.L5X` from Studio 5000 first (File > Save As, type L5X).
+`.ACD` files cannot be read. Export them to `.L5X` from Studio 5000 first (File > Save As, type L5X), or use [acd-auto-export](https://github.com/zwood16/acd-auto-export) to export them automatically.
 
 ## Configuration
 
@@ -121,11 +129,6 @@ powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/zwo
 ```
 
 The listener starts at logon. Run the same command again to update. If you installed the older Studio Clipboard Converter from this repository, the installer removes it. See the [Logix Clipboard README](https://github.com/zwood16/logix-clipboard) for uninstalling, what it converts and its limitations.
-
-## Related Tools
-
-- [logix-help-mcp](https://github.com/zwood16/logix-help-mcp): an MCP server for reading the Studio 5000 Logix Designer help.
-- [logix-clipboard](https://github.com/zwood16/logix-clipboard): pastes rung text into Studio 5000. See [Logix Clipboard](#logix-clipboard-optional).
 
 ## Development
 
